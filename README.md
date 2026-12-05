@@ -18,7 +18,7 @@ Only Docker is needed on the host. Java 21 and Maven run inside a pinned Docker 
 | 7 | Completion-signal handoff | [M07](docs/milestones/M07-completion-handoff.md) |
 | 8 | Partitions, groups, replay | [M08](docs/milestones/M08-partitions-groups-replay.md) |
 | 9 | Failures, retry, DLQ | [M09](docs/milestones/M09-failures-retry-dlq.md) |
-| 10 | Capstone + production topics | coming next |
+| 10 | Capstone + production topics | [M10](docs/milestones/M10-capstone.md) |
 
 ## Quick start
 ```bash
@@ -31,6 +31,7 @@ make connector  # M5: register Debezium; then make db-insert / db-update / db-de
 scripts/cdc-peek.sh orders
 scripts/app.sh project --idle-exit-ms 3000   # M6: CDC -> sink read model (make sink-show)
 make batch-topic && make handoff BATCH=nightly-001   # M7: job -> verified completion -> report (projector running)
+make capstone   # M10: one order through every hop, with evidence
 make down       # stop, keep data   (make clean = wipe all data)
 ```
 

@@ -115,6 +115,8 @@ jobs:
         run: scripts/wait-ready.sh
       - name: End-to-end integration test
         run: scripts/e2e-test.sh
+      - name: Capstone walkthrough (evidence for one order, every hop)
+        run: scripts/capstone-demo.sh
       - name: Diagnostics on failure
         if: failure()
         run: |
