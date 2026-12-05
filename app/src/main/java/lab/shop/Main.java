@@ -8,6 +8,7 @@ import lab.shop.clickstream.ClickstreamProducer;
 import lab.shop.clickstream.ProcessedLogCheck;
 import lab.shop.config.AppConfig;
 import lab.shop.config.Args;
+import lab.shop.kafka.DlqList;
 import lab.shop.notify.NotificationSender;
 import lab.shop.notify.NotificationService;
 import lab.shop.projector.OrderProjector;
@@ -54,6 +55,7 @@ public final class Main {
             case "send" -> new NotificationSender(config, args);
             case "wait-batch" -> new BatchWaiter(config, args);
             case "report" -> new SalesReport(config, args);
+            case "dlq-list" -> new DlqList(config, args);
             default -> null;
         };
         if (cmd == null) {
@@ -84,6 +86,10 @@ public final class Main {
 
               wait-batch      --batch-id X [--timeout-sec 120]   source COMPLETED + all invoices processed -> handoff
               report          --batch-id X                       one-shot report; refuses without the handoff
+
+              dlq-list        [--group g]                        dead letters in shop.dlq: source and reason
+              project/notify/send ... --replay-dlq [--skip-poison]  re-run this group's dead letters through the handler
+              project ... [--retry-budget-sec 60] [--reject-status S]   (S simulates a bug, for M9)
 
               --idle-exit-ms N  exit after N ms without records (one-shot mode); 0 = run until Ctrl-C
               --from earliest|latest  where a NEW group starts

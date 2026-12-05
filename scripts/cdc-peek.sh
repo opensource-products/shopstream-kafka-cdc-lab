@@ -41,6 +41,9 @@ tail -n "$n" <<<"$records" | while IFS=$'\t' read -r part off key val; do
   if [ "$val" = null ]; then
     printf 'p%s@%-4s %-9s key=%s\n' "$p" "$o" TOMBSTONE "$k"; continue
   fi
+  if ! jq -e . >/dev/null 2>&1 <<<"$val"; then   # a poison record must not break the viewer (M9)
+    printf 'p%s@%-4s %-9s key=%s value=%.60s\n' "$p" "$o" NOT-JSON "$k" "$val"; continue
+  fi
   jq -r --arg p "$p" --arg o "$o" --arg k "$k" '
     (.payload // .) as $e
     | def short: if . == null then "null" else (tojson | if length > 110 then .[0:107] + "..." else . end) end;

@@ -18,11 +18,11 @@ echo "== connector + CDC topics"
 scripts/connector.sh reset
 
 echo "== app topics and consumer groups"
-for t in shop.app.notifications shop.app.batch-completed; do
+for t in shop.app.notifications shop.app.batch-completed shop.dlq; do
   scripts/kafka.sh topics --delete --if-exists --topic "$t" && echo "deleted topic $t"
 done
 groups=$(scripts/kafka.sh consumer-groups --list 2>/dev/null \
-  | grep -E '^(projector|notifier|email-sender|sms-sender|cdc-print-|wait-batch-|m4-|m8-|e2e-|console-consumer-)' || true)
+  | grep -E '^(projector|notifier|email-sender|sms-sender|cdc-print-|wait-batch-|m4-|m8-|m9-|e2e-|console-consumer-)' || true)
 for g in $groups; do
   scripts/kafka.sh consumer-groups --delete --group "$g" >/dev/null 2>&1 && echo "deleted group $g"
 done

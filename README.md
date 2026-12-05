@@ -17,8 +17,8 @@ Only Docker is needed on the host. Java 21 and Maven run inside a pinned Docker 
 | 6 | Java CDC consumer + projector | [M06](docs/milestones/M06-cdc-consumers.md) |
 | 7 | Completion-signal handoff | [M07](docs/milestones/M07-completion-handoff.md) |
 | 8 | Partitions, groups, replay | [M08](docs/milestones/M08-partitions-groups-replay.md) |
-| 9 | Failures, retry, DLQ | coming next |
-| 10 | Capstone + production topics | |
+| 9 | Failures, retry, DLQ | [M09](docs/milestones/M09-failures-retry-dlq.md) |
+| 10 | Capstone + production topics | coming next |
 
 ## Quick start
 ```bash
@@ -45,7 +45,7 @@ Every pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml). 
 | Lint | `make lint` | Checkstyle on Java ([rules](app/config/checkstyle.xml)), ShellCheck on scripts, compose and connector JSON validation |
 | Unit tests | `make test` | JUnit: CDC parsing, typed column access, CDC to business-event rules, CLI parsing |
 | Mutation tests | `make mutation` | PIT mutates the tested logic and re-runs the tests. The build fails below **95%** killed (`pitest.threshold` in `app/pom.xml`). Report: `app/target/pit-reports/index.html` |
-| Integration test | `make up && make app-build && make e2e` | [`scripts/e2e-test.sh`](scripts/e2e-test.sh) runs 31 assertions against the real stack: snapshot, insert/update/delete through CDC, read model, notifications on two consumer groups, idempotent replay, batch completion handoff, producer/consumer with manual commits |
+| Integration test | `make up && make app-build && make e2e` | [`scripts/e2e-test.sh`](scripts/e2e-test.sh) runs 38 assertions against the real stack: snapshot, insert/update/delete through CDC, read model, notifications on two consumer groups, idempotent replay, batch completion handoff, producer/consumer with manual commits, poison record to DLQ and replay |
 
 `make e2e` and `make lab-reset` return the lab to seed state (connector, topics, groups, sink, shop rows) without wiping volumes.
 

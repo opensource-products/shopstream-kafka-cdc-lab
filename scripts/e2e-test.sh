@@ -37,7 +37,7 @@ app() { scripts/app.sh "$@" 2>&1; }
 step "0. reset lab, register connector, create app topics"
 scripts/lab-reset.sh >/dev/null
 scripts/connector.sh register | tail -1
-make -s notifications-topic batch-topic >/dev/null 2>&1
+make -s notifications-topic batch-topic dlq-topic >/dev/null 2>&1
 
 step "1. Debezium snapshot reaches Kafka (op=r for every seed row)"
 expect "customers snapshot records"   "$(wait_count shop.cdc.shop.customers 5)"   5
@@ -69,7 +69,7 @@ scripts/db.sh sql/changes/02-update.sql >/dev/null
 scripts/db.sh sql/changes/03-delete.sql >/dev/null
 expect "orders topic has c + 2 u events" "$(wait_count shop.cdc.shop.orders 7)" 7
 out=$(app project --idle-exit-ms 3000)
-contains "projector applied the streamed changes" "$out" "invalid=0"
+contains "projector applied the streamed changes, nothing stale" "$out" "duplicates=0 stale=0"
 expect "order 1005 state"      "$(sink "SELECT status FROM order_state WHERE order_id=1005")" "SHIPPED"
 expect "customer 6 summary"    "$(sink "SELECT CONCAT(order_count,'/',lifetime_value) FROM customer_order_summary WHERE customer_id=6")" "1/338.99"
 expect "customer 5 deleted"    "$(sink "SELECT deleted FROM customer_contacts WHERE customer_id=5")" 1
@@ -115,6 +115,20 @@ app consume-clicks --topic e2e.clickstream --group e2e-clicks-$$ --idle-exit-ms 
 out=$(app check-clicks --topic e2e.clickstream --group e2e-clicks-$$)
 contains "consumer processed everything, no loss" "$out" "RESULT: no data loss"
 scripts/kafka.sh topics --delete --topic e2e.clickstream >/dev/null 2>&1
+
+step "10. poison record -> dead-letter topic, processing continues, replay (M9)"
+scripts/inject-bad-record.sh orders >/dev/null
+scripts/db.sh -e "UPDATE orders SET status='DELIVERED' WHERE id=1005" >/dev/null
+expect "orders topic: 8 earlier + bad record + update" "$(wait_count shop.cdc.shop.orders 10)" 10
+out=$(app project --idle-exit-ms 3000)
+contains "projector dead-lettered the bad record" "$out" "POISON -> dead-lettered to shop.dlq"
+contains "projector kept going after it" "$out" "SHIPPED->DELIVERED"
+expect "order 1005 state after the poison record" "$(sink "SELECT status FROM order_state WHERE order_id=1005")" "DELIVERED"
+out=$(app dlq-list --group projector)
+contains "dlq-list shows source and reason" "$out" "unparseable CDC record: value is not JSON"
+app project --replay-dlq >/dev/null; expect "replay of an unfixable record exit code" "$?" 3
+out=$(app project --replay-dlq --skip-poison)
+contains "replay --skip-poison moves past it" "$out" "skippedPoison=1"
 
 step "cleanup"
 if [ "${E2E_KEEP:-}" = 1 ]; then

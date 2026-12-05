@@ -10,6 +10,8 @@ import java.util.Set;
 import lab.shop.Command;
 import lab.shop.config.AppConfig;
 import lab.shop.config.Args;
+import lab.shop.kafka.DlqReplayer;
+import lab.shop.kafka.PoisonRecordException;
 import lab.shop.kafka.PollLoop;
 import lab.shop.sink.Sink;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -39,6 +41,9 @@ public final class NotificationSender implements Command, PollLoop.Handler {
     private final String from;
     private final int idleExitMs;
     private final int contactWaitSec;
+    private final boolean replayDlq;
+    private final boolean skipPoison;
+    private Sink sink;
     private Connection db;
     private long sent;
     private long duplicates;
@@ -54,26 +59,51 @@ public final class NotificationSender implements Command, PollLoop.Handler {
         this.from = args.str("from", "earliest");
         this.idleExitMs = args.integer("idle-exit-ms", 0);
         this.contactWaitSec = args.integer("contact-wait-sec", 5);
+        this.replayDlq = args.flag("replay-dlq");
+        this.skipPoison = args.flag("skip-poison");
     }
 
     @Override
     public int run() throws Exception {
-        try (Sink sink = Sink.open(config)) {
-            db = sink.connection();
-            return PollLoop.topics(config, group, List.of(NotificationService.TOPIC), from, idleExitMs).run(this);
+        try {
+            // Connect lazily in handle(): a database outage at start is retried, not fatal.
+            return replayDlq
+                    ? DlqReplayer.run(config, group, this, skipPoison)
+                    : PollLoop.topics(config, group, List.of(NotificationService.TOPIC), from, idleExitMs).run(this);
+        } finally {
+            if (sink != null) {
+                sink.close();
+            }
         }
+    }
+
+    /** (Re)open the sink connection: at start, and after a TRANSIENT failure such as a MySQL restart. */
+    @Override
+    public void recover() throws SQLException {
+        if (sink != null) {
+            try {
+                sink.close();
+            } catch (SQLException ignored) {
+                // already broken
+            }
+        }
+        sink = null;
+        db = null;
+        sink = Sink.open(config);
+        db = sink.connection();
     }
 
     @Override
     public void handle(ConsumerRecord<String, String> rec) throws Exception {
+        if (db == null) {
+            recover();
+        }
         String where = "notifications p" + rec.partition() + "@" + rec.offset();
         Notification n;
         try {
             n = JSON.readValue(rec.value(), Notification.class);
         } catch (Exception bad) {
-            skipped++;
-            log.warn("{} unreadable notification, skipped (M9: dead-letter): {}", where, bad.getMessage());
-            return;
+            throw new PoisonRecordException("unreadable notification: " + bad.getMessage(), bad);
         }
         if (channel.equals("SMS") && !SMS_TYPES.contains(n.type())) {
             skipped++;
@@ -83,11 +113,16 @@ public final class NotificationSender implements Command, PollLoop.Handler {
 
         Contact c = contact(n.customerId());
         String recipient = c == null ? null : channel.equals("EMAIL") ? c.email() : c.phone();
-        if (c == null || c.deleted() || recipient == null) {
+        if (c == null) {
+            // Not projected (yet?). Dead-letter it: once the contact exists, `send --replay-dlq` delivers it.
+            throw new PoisonRecordException("no contact for customer " + n.customerId() + " after waiting "
+                    + contactWaitSec + " s (" + n.type() + " order " + n.orderId() + ")");
+        }
+        if (c.deleted() || recipient == null) {
             skipped++;
             log.warn("{} {} order {}: no {} for customer {} ({}), skipped", where, n.type(), n.orderId(),
                     channel.toLowerCase(), n.customerId(),
-                    c == null ? "contact not projected yet" : c.deleted() ? "customer deleted" : "none on file");
+                    c.deleted() ? "customer deleted" : "none on file");
             return;
         }
 

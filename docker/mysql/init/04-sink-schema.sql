@@ -30,7 +30,8 @@ CREATE TABLE order_state (
   customer_id  BIGINT        NOT NULL,
   status       VARCHAR(16)   NOT NULL,
   total_amount DECIMAL(12,2) NOT NULL,
-  deleted      BOOLEAN       NOT NULL DEFAULT FALSE
+  deleted      BOOLEAN       NOT NULL DEFAULT FALSE,
+  source_version VARCHAR(64) NULL      -- binlog position of the last applied change (M9 stale guard)
 );
 
 -- Customer contact details projected from customers CDC (M6). The senders read it.
@@ -41,6 +42,7 @@ CREATE TABLE customer_contacts (
   phone            VARCHAR(32)  NULL,
   marketing_opt_in BOOLEAN      NOT NULL DEFAULT FALSE,
   deleted          BOOLEAN      NOT NULL DEFAULT FALSE,
+  source_version   VARCHAR(64)  NULL,  -- binlog position of the last applied change (M9 stale guard)
   updated_at       TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
 );
 
