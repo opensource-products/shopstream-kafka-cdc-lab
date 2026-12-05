@@ -1,0 +1,6 @@
+{"customerId":1,"type":"PAGE_VIEW","page":"/","seq":101}
+{"customerId":2,"type":"PAGE_VIEW","page":"/deals","seq":101}
+{"customerId":3,"type":"PAGE_VIEW","page":"/","seq":101}
+{"customerId":1,"type":"PAGE_VIEW","page":"/deals","seq":102}
+{"customerId":4,"type":"PAGE_VIEW","page":"/","seq":101}
+{"customerId":5,"type":"PAGE_VIEW","page":"/","seq":101}

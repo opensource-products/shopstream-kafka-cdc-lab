@@ -1,0 +1,12 @@
+# Local secrets: never commit. Copy .env.example to .env instead.
+.env
+
+# Java / Maven build output (also the Maven cache volume, if mounted locally)
+app/target/
+.m2/
+
+# Editors / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store

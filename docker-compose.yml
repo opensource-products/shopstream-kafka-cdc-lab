@@ -1,0 +1,151 @@
+# ShopStream local stack: Kafka (KRaft), MySQL (binlog CDC), Debezium Connect, Kafka UI.
+# LOCAL LEARNING ONLY: one broker, no TLS/auth, demo passwords from .env.
+#
+# Versions (all pinned, no floating tags):
+#   apache/kafka              4.3.2        broker + controller (KRaft only since Kafka 4)
+#   quay.io/debezium/connect  3.6.4.Final  bundles Kafka Connect 4.3.0, same minor line as the broker
+#   mysql                     8.4.11       8.4 is the LTS line; Debezium 3.6 supports it
+#   ghcr.io/kafbat/kafka-ui   v1.5.1       maintained fork of provectus/kafka-ui
+#
+# Start:  make up      Stop (keep data): make down      Wipe everything: make clean
+
+name: ${COMPOSE_PROJECT_NAME:-shopstream}
+
+services:
+
+  kafka:
+    image: apache/kafka:4.3.2
+    container_name: shop-kafka
+    hostname: kafka
+    ports:
+      - "9092:9092"            # EXTERNAL listener, for clients on your Mac (localhost:9092)
+    environment:
+      # --- KRaft: this single process is BOTH broker and controller ("combined mode") ---
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093        # the quorum is just us (no HA)
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # Fixed cluster id: the metadata log is formatted with it on the first start.
+      # Changing it later on an existing volume makes the broker refuse to start.
+      CLUSTER_ID: shopstream-lab-cluster1
+
+      # --- Listeners: one name per network path ---
+      # INTERNAL kafka:29092  used by other containers (Connect, Kafka UI, the Java app container)
+      # EXTERNAL localhost:9092  used from your Mac
+      # CONTROLLER kafka:9093  KRaft controller traffic only
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,EXTERNAL://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+
+      # --- One-broker realities: every internal topic must use replication factor 1 ---
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1            # __consumer_offsets
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1    # __transaction_state
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 1
+      KAFKA_MIN_INSYNC_REPLICAS: 1
+
+      # --- Lab-friendly behaviour ---
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"   # a typo'd topic name fails loudly instead of creating a topic
+      KAFKA_NUM_PARTITIONS: 3                    # default for topics created without --partitions
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0  # first consumer gets partitions immediately (default waits 3 s)
+      KAFKA_LOG_DIRS: /var/lib/kafka/data        # on the named volume below
+      KAFKA_HEAP_OPTS: "-Xms512m -Xmx1g"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      # Ready = the broker answers a real metadata request on its internal listener,
+      # not merely "the JVM process started".
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --list >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 15s
+      retries: 30
+      start_period: 10s
+
+  mysql:
+    image: mysql:8.4.11
+    container_name: shop-mysql
+    hostname: mysql
+    ports:
+      - "3307:3306"            # 3307 on your Mac, so a local MySQL on 3306 doesn't clash
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      # Passed through so docker/mysql/init/03-users.sh can create the users:
+      MYSQL_DEBEZIUM_USER: ${MYSQL_DEBEZIUM_USER}
+      MYSQL_DEBEZIUM_PASSWORD: ${MYSQL_DEBEZIUM_PASSWORD}
+      MYSQL_APP_USER: ${MYSQL_APP_USER}
+      MYSQL_APP_PASSWORD: ${MYSQL_APP_PASSWORD}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker/mysql/conf/binlog.cnf:/etc/mysql/conf.d/binlog.cnf:ro
+      # Runs ONLY when mysql-data is empty (the first start). Change these later = `make clean`.
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # `mysqladmin ping` lies here: during first-start init, MySQL runs a temporary server
+      # with networking off and ping succeeds over the socket. A TCP query against a table
+      # created by the LAST init script only succeeds once init has really finished.
+      test: ["CMD-SHELL", "mysql -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" -N -e 'SELECT COUNT(*) FROM sink.processed_events' >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+
+  connect:
+    image: quay.io/debezium/connect:3.6.4.Final
+    container_name: shop-connect
+    hostname: connect
+    ports:
+      - "8083:8083"            # Kafka Connect REST API
+    depends_on:
+      kafka: { condition: service_healthy }
+      mysql: { condition: service_healthy }
+    environment:
+      BOOTSTRAP_SERVERS: kafka:29092
+      GROUP_ID: shop-connect                   # Connect workers sharing this id form one cluster
+      # Connect stores its own state in Kafka topics (compacted, RF 1 here):
+      CONFIG_STORAGE_TOPIC: _connect_configs   # connector configs
+      OFFSET_STORAGE_TOPIC: _connect_offsets   # source offsets = binlog position Debezium has reached
+      STATUS_STORAGE_TOPIC: _connect_statuses  # RUNNING / FAILED per connector and task
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+      # JSON with embedded schemas: verbose, but shows the FULL Debezium event shape (M5).
+      KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      CONNECT_KEY_CONVERTER_SCHEMAS_ENABLE: "true"
+      CONNECT_VALUE_CONVERTER_SCHEMAS_ENABLE: "true"
+      HEAP_OPTS: "-Xms256m -Xmx1g"
+    healthcheck:
+      # Ready = REST API answers AND the MySQL connector plugin is loaded.
+      test: ["CMD-SHELL", "curl -fs http://localhost:8083/connector-plugins | grep -q MySqlConnector"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+
+  kafka-ui:
+    image: ghcr.io/kafbat/kafka-ui:v1.5.1
+    container_name: shop-kafka-ui
+    ports:
+      - "8080:8080"            # http://localhost:8080
+    depends_on:
+      kafka: { condition: service_healthy }
+      connect: { condition: service_healthy }
+    environment:
+      KAFKA_CLUSTERS_0_NAME: shopstream-local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+      KAFKA_CLUSTERS_0_KAFKACONNECT_0_NAME: debezium
+      KAFKA_CLUSTERS_0_KAFKACONNECT_0_ADDRESS: http://connect:8083
+      DYNAMIC_CONFIG_ENABLED: "false"          # config comes from here, not from UI edits
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q UP"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 15s
+
+volumes:
+  kafka-data:      # topics, partitions, committed offsets, KRaft metadata
+  mysql-data:      # databases + binlog files

@@ -1,0 +1,12 @@
+source:web,schema:v1#customer-1|{"customerId":1,"type":"PAGE_VIEW","page":"/products/KB-101","seq":1}
+source:web,schema:v1#customer-2|{"customerId":2,"type":"PAGE_VIEW","page":"/products/MN-303","seq":1}
+source:app,schema:v1#customer-3|{"customerId":3,"type":"PAGE_VIEW","page":"/","seq":1}
+source:web,schema:v1#customer-1|{"customerId":1,"type":"ADD_TO_CART","sku":"KB-101","seq":2}
+source:web,schema:v1#customer-4|{"customerId":4,"type":"PAGE_VIEW","page":"/products/HD-404","seq":1}
+source:app,schema:v1#customer-3|{"customerId":3,"type":"SEARCH","query":"headset","seq":2}
+source:web,schema:v1#customer-1|{"customerId":1,"type":"PAGE_VIEW","page":"/cart","seq":3}
+source:web,schema:v1#customer-2|{"customerId":2,"type":"ADD_TO_CART","sku":"MN-303","seq":2}
+source:web,schema:v1#customer-5|{"customerId":5,"type":"PAGE_VIEW","page":"/products/HS-505","seq":1}
+source:app,schema:v1#customer-3|{"customerId":3,"type":"ADD_TO_CART","sku":"HS-505","seq":3}
+source:web,schema:v1#customer-1|{"customerId":1,"type":"CHECKOUT_STARTED","seq":4}
+source:web,schema:v1#customer-4|{"customerId":4,"type":"ADD_TO_CART","sku":"HD-404","seq":2}

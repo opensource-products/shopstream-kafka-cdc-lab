@@ -1,0 +1,41 @@
+# ShopStream lab. Every target runs from the project root.
+
+.PHONY: help env check up ready ps logs down clean topics clickstream-topic
+
+help:            ## List targets
+	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
+
+env:             ## Create .env from .env.example (won't overwrite)
+	@[ -f .env ] && echo ".env already exists" || (cp .env.example .env && echo "created .env")
+
+check:           ## M1: verify Docker, Compose and the Dockerised JDK/Maven
+	@bash scripts/check-tools.sh
+
+# --- M2: stack lifecycle ----------------------------------------------------
+up:              ## Start the stack and wait until every healthcheck passes
+	docker compose up -d --wait --wait-timeout 300
+	@bash scripts/wait-ready.sh
+
+ready:           ## Re-run the readiness checks against a running stack
+	@bash scripts/wait-ready.sh
+
+ps:              ## Show containers with health status
+	docker compose ps --format 'table {{.Name}}\t{{.Status}}\t{{.Ports}}'
+
+logs:            ## Tail logs (all services, or: make logs s=connect)
+	docker compose logs -f --tail=100 $(s)
+
+down:            ## Stop and remove containers, KEEP volumes (topics, offsets, DB rows)
+	docker compose down
+
+# --- M3: topics ---------------------------------------------------------------
+topics:          ## List topics with partition counts
+	@scripts/kafka.sh topics --describe 2>/dev/null | grep -E '^Topic:' | awk '{print $$2, "partitions="$$6, "rf="$$8}' | sort | column -t
+
+clickstream-topic: ## Create shop.app.clickstream (3 partitions, 7-day retention) if missing
+	scripts/kafka.sh topics --create --if-not-exists --topic shop.app.clickstream \
+	  --partitions 3 --replication-factor 1 --config retention.ms=604800000
+
+clean:           ## Stop and DELETE volumes: all Kafka data and MySQL data are wiped
+	@read -p "This deletes ALL Kafka topics/offsets and MySQL data. Type 'wipe' to continue: " a; \
+	  [ "$$a" = wipe ] && docker compose down -v --remove-orphans || echo "aborted"

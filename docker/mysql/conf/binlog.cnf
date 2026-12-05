@@ -1,0 +1,18 @@
+# MySQL settings Debezium needs for binlog-based CDC.
+[mysqld]
+# Unique id in the replication topology. Debezium joins as a "replica" with its own id.
+server-id                  = 1
+# Turn on the binary log, the source Debezium reads. (On by default in 8.x; explicit here.)
+log_bin                    = mysql-bin
+# Row-based logging is 8.4's default and the only format Debezium supports.
+# (binlog_format is deprecated in 8.4, so we don't set it.)
+# FULL = every row event carries all columns before and after, so Debezium can fill `before`.
+binlog_row_image           = FULL
+# Include the original SQL text? Off: smaller binlog, and no SQL text in events.
+binlog_rows_query_log_events = OFF
+# GTIDs give every transaction a global id, so Debezium can resume by GTID set.
+gtid_mode                  = ON
+enforce_gtid_consistency   = ON
+# Keep binlogs 7 days. If Debezium is offline longer than this, the position it would
+# resume from is gone and it needs a new snapshot (M9).
+binlog_expire_logs_seconds = 604800
