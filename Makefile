@@ -1,6 +1,6 @@
 # ShopStream lab. Every target runs from the project root.
 
-.PHONY: help env check up ready ps logs down clean topics clickstream-topic app-build connector connector-status db-insert db-update db-delete cdc-topics notifications-topic sink-show sink-reset batch-topic invoice-batch handoff lint test mutation e2e lab-reset
+.PHONY: help env check up ready ps logs down clean topics clickstream-topic app-build connector connector-status db-insert db-update db-delete cdc-topics notifications-topic sink-show sink-reset batch-topic invoice-batch handoff lint test mutation e2e lab-reset dlq-topic dlq-list
 
 help:            ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -90,6 +90,14 @@ handoff:         ## Full chain: job -> wait for verified completion -> one-shot 
 	scripts/invoice-batch.sh $(BATCH)
 	scripts/app.sh wait-batch --batch-id $(BATCH)
 	scripts/app.sh report --batch-id $(BATCH)
+
+# --- M9: failure handling --------------------------------------------------------
+dlq-topic:       ## Create shop.dlq (3 partitions, 14-day retention) if missing
+	scripts/kafka.sh topics --create --if-not-exists --topic shop.dlq \
+	  --partitions 3 --replication-factor 1 --config retention.ms=1209600000
+
+dlq-list:        ## List dead letters (source record + reason); make dlq-list G=projector to filter
+	@scripts/app.sh dlq-list $(if $(G),--group $(G),)
 
 # --- Quality: the same checks CI runs (.github/workflows/ci.yml) -------------
 MVN = docker run --rm -v "$(CURDIR)/app":/src -v shopstream-m2:/root/.m2 -w /src $${MAVEN_IMAGE:-maven:3.9.16-eclipse-temurin-21} mvn -B -q

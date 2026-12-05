@@ -104,6 +104,22 @@ class DebeziumEnvelopeParserTest {
     }
 
     @Test
+    void sourceVersionOrdersChangesAcrossPositionsAndFiles() {
+        ChangeEvent early = ((ParseResult.Change) parser.parse("{\"id\":1005}", "{\"after\":" + order("PLACED")
+                + ",\"op\":\"c\",\"source\":" + source("false", "g", 620, 0) + "}")).event();
+        ChangeEvent later = ((ParseResult.Change) parser.parse("{\"id\":1005}", "{\"after\":" + order("PAID")
+                + ",\"op\":\"u\",\"source\":" + source("false", "g", 15190, 0) + "}")).event();
+        ChangeEvent nextRow = ((ParseResult.Change) parser.parse("{\"id\":1005}", "{\"after\":" + order("PAID")
+                + ",\"op\":\"u\",\"source\":" + source("false", "g", 15190, 1) + "}")).event();
+        ChangeEvent nextFile = ((ParseResult.Change) parser.parse("{\"id\":1005}", "{\"after\":" + order("PAID")
+                + ",\"op\":\"u\",\"source\":" + source("false", "g", 4, 0).replace("000007", "000008") + "}")).event();
+        assertEquals("mysql-bin.000007:000000000620:000000", early.sourceVersion());
+        assertTrue(early.sourceVersion().compareTo(later.sourceVersion()) < 0, "numeric, not text, order of positions");
+        assertTrue(later.sourceVersion().compareTo(nextRow.sourceVersion()) < 0);
+        assertTrue(nextRow.sourceVersion().compareTo(nextFile.sourceVersion()) < 0, "a later binlog file wins");
+    }
+
+    @Test
     void positionZeroIsValidButMissingTableIsNot() {
         String ok = "{\"after\":" + order("PAID") + ",\"op\":\"c\",\"source\":" + source("false", "g", 0, 0) + "}";
         assertInstanceOf(ParseResult.Change.class, parser.parse("{\"id\":1005}", ok));

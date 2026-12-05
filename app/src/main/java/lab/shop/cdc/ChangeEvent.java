@@ -31,6 +31,16 @@ public record ChangeEvent(
         return op == Op.READ;
     }
 
+    /**
+     * A sortable position of this change in MySQL's binlog, e.g. "mysql-bin.000007:000000013138:000000".
+     * A larger value = a LATER change. Used to ignore stale events (M9): when a dead letter is replayed,
+     * newer changes to the same row may already be applied, and the old one must not overwrite them.
+     * (Fixed-width numbers make plain string comparison correct, across binlog file rotations too.)
+     */
+    public String sourceVersion() {
+        return String.format("%s:%012d:%06d", source.file(), source.pos(), source.row());
+    }
+
     /** ms between the change in MySQL and Debezium processing it (MySQL's source ts has 1 s precision). */
     public long captureLagMs() {
         return source.tsMs() > 0 ? tsMs - source.tsMs() : -1;

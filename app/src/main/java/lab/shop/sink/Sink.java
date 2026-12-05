@@ -58,6 +58,28 @@ public final class Sink implements AutoCloseable {
                   KEY idx_ledger_batch (batch_id)
                 )""");
         }
+        // M9 stale-event guard: remember which binlog position each row came from.
+        addColumnIfMissing("order_state", "source_version", "VARCHAR(64) NULL");
+        addColumnIfMissing("customer_contacts", "source_version", "VARCHAR(64) NULL");
+    }
+
+    /** MySQL has no "ADD COLUMN IF NOT EXISTS", so check information_schema first. */
+    private void addColumnIfMissing(String table, String column, String definition) throws SQLException {
+        try (var ps = conn.prepareStatement("""
+                SELECT COUNT(*) FROM information_schema.columns
+                WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?""")) {
+            ps.setString(1, table);
+            ps.setString(2, column);
+            try (var rs = ps.executeQuery()) {
+                rs.next();
+                if (rs.getInt(1) > 0) {
+                    return;
+                }
+            }
+        }
+        try (Statement st = conn.createStatement()) {
+            st.execute("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition);
+        }
     }
 
     @Override

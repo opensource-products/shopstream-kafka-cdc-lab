@@ -15,6 +15,8 @@ import lab.shop.cdc.ParseResult;
 import lab.shop.cdc.Rows;
 import lab.shop.config.AppConfig;
 import lab.shop.config.Args;
+import lab.shop.kafka.DlqReplayer;
+import lab.shop.kafka.PoisonRecordException;
 import lab.shop.kafka.PollLoop;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.KafkaProducer;
@@ -48,6 +50,8 @@ public final class NotificationService implements Command, PollLoop.Handler {
     private final String from;
     private final int idleExitMs;
     private final int maxAgeMin;
+    private final boolean replayDlq;
+    private final boolean skipPoison;
     private final DebeziumEnvelopeParser parser = new DebeziumEnvelopeParser();
     private final AtomicInteger sendFailures = new AtomicInteger();
     private KafkaProducer<String, String> producer;
@@ -60,6 +64,8 @@ public final class NotificationService implements Command, PollLoop.Handler {
         this.from = args.str("from", "earliest");
         this.idleExitMs = args.integer("idle-exit-ms", 0);
         this.maxAgeMin = args.integer("max-age-min", 60);
+        this.replayDlq = args.flag("replay-dlq");
+        this.skipPoison = args.flag("skip-poison");
     }
 
     @Override
@@ -73,17 +79,23 @@ public final class NotificationService implements Command, PollLoop.Handler {
         p.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true);
         try (KafkaProducer<String, String> prod = new KafkaProducer<>(p)) {
             producer = prod;
-            return PollLoop.topics(config, group, List.of("shop.cdc.shop.orders"), from, idleExitMs).run(this);
+            return replayDlq
+                    ? DlqReplayer.run(config, group, this, skipPoison)
+                    : PollLoop.topics(config, group, List.of("shop.cdc.shop.orders"), from, idleExitMs).run(this);
         }
     }
 
     @Override
     public void handle(ConsumerRecord<String, String> rec) throws Exception {
         String where = "orders p" + rec.partition() + "@" + rec.offset();
-        if (!(parser.parse(rec.key(), rec.value()) instanceof ParseResult.Change change)) {
-            return;   // tombstones and invalid records carry no business event (M9: invalid -> DLQ)
+        ChangeEvent e;
+        switch (parser.parse(rec.key(), rec.value())) {
+            case ParseResult.Tombstone t -> {
+                return;   // a tombstone carries no business event
+            }
+            case ParseResult.Invalid i -> throw new PoisonRecordException("unparseable CDC record: " + i.reason());
+            case ParseResult.Change c -> e = c.event();
         }
-        ChangeEvent e = change.event();
         String type = notificationType(e);
         if (type == null) {
             skipped++;
