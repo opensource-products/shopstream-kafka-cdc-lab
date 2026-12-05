@@ -1,7 +1,8 @@
 <configuration>
   <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
     <encoder>
-      <pattern>%d{HH:mm:ss.SSS} %-5level %-20logger{0} %msg%n</pattern>
+      <!-- ${INSTANCE_NAME}: which process wrote the line (several instances share a terminal in M8). -->
+      <pattern>%d{HH:mm:ss.SSS} %-5level [${INSTANCE_NAME:-app}] %-20logger{0} %msg%n</pattern>
     </encoder>
   </appender>
 

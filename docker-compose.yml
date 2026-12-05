@@ -52,6 +52,9 @@ services:
       KAFKA_NUM_PARTITIONS: 3                    # default for topics created without --partitions
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0  # first consumer gets partitions immediately (default waits 3 s)
       KAFKA_LOG_DIRS: /var/lib/kafka/data        # on the named volume below
+      # How often the broker looks for segments past retention (default 5 min). 10 s so the M8 retention
+      # experiment is watchable. Lab-only: in production the default is fine.
+      KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS: 10000
       KAFKA_HEAP_OPTS: "-Xms512m -Xmx1g"
     volumes:
       - kafka-data:/var/lib/kafka/data

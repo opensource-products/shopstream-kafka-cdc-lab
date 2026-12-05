@@ -16,8 +16,8 @@ Only Docker is needed on the host. Java 21 and Maven run inside a pinned Docker 
 | 5 | MySQL binlog + Debezium | [M05](docs/milestones/M05-debezium-cdc.md) |
 | 6 | Java CDC consumer + projector | [M06](docs/milestones/M06-cdc-consumers.md) |
 | 7 | Completion-signal handoff | [M07](docs/milestones/M07-completion-handoff.md) |
-| 8 | Partitions, groups, replay | coming next |
-| 9 | Failures, retry, DLQ | |
+| 8 | Partitions, groups, replay | [M08](docs/milestones/M08-partitions-groups-replay.md) |
+| 9 | Failures, retry, DLQ | coming next |
 | 10 | Capstone + production topics | |
 
 ## Quick start

@@ -24,6 +24,8 @@ import lab.shop.projector.OrderProjector;
 public final class Main {
 
     public static void main(String[] argv) throws Exception {
+        // Must be set before the first logger is created: logback.xml prints it on every line.
+        System.setProperty("INSTANCE_NAME", lab.shop.clickstream.Instance.name());
         if (argv.length == 0 || argv[0].equals("help") || argv[0].equals("--help")) {
             usage();
             return;
@@ -72,6 +74,7 @@ public final class Main {
               consume-clicks  [--group clickstream-reader] [--commit manual|auto] [--batch-size 10]
                               [--delay-ms 0] [--max-poll 50] [--auto-commit-ms 1000] [--from earliest|latest]
                               [--idle-exit-ms 0] [--crash-after-received N] [--crash-before-commit N]
+                              [--group-protocol classic|consumer] [--max-poll-interval-ms 60000]
               check-clicks    [--group clickstream-reader]
 
               cdc-print       [--idle-exit-ms 3000]                  parse every shop.cdc.shop.* record (read-only)

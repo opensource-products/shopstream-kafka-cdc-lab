@@ -24,11 +24,14 @@ fi
 [ -f "$JAR" ] || { echo "No $JAR yet. Run: make app-build" >&2; exit 1; }
 mkdir -p out
 tty=(); [ -t 0 ] && [ -t 1 ] && tty=(-t)
+# INSTANCE=A scripts/app.sh ...  names the process "A" in logs and the container "shop-app-A",
+# so you can tell instances apart and stop/kill a specific one (M8).
+name=(); [ -n "${INSTANCE:-}" ] && name=(--name "shop-app-$INSTANCE" -e INSTANCE)
 # Sink DB (M6+): demo app user from .env. "-e SINK_PASSWORD" with no "=value" makes Docker copy the
 # value from this script's environment, so the password never appears in `ps` output.
 export SINK_JDBC_URL="jdbc:mysql://mysql:3306/sink" SINK_USER="${MYSQL_APP_USER:-}" SINK_PASSWORD="${MYSQL_APP_PASSWORD:-}"
 # --init: a tiny init process forwards Ctrl-C/SIGTERM to Java so graceful shutdown works.
-exec docker run --rm -i "${tty[@]}" --init --network "$NETWORK" \
+exec docker run --rm -i "${tty[@]}" "${name[@]}" --init --network "$NETWORK" \
   -e KAFKA_BOOTSTRAP_SERVERS=kafka:29092 -e OUT_DIR=/out \
   -e SINK_JDBC_URL -e SINK_USER -e SINK_PASSWORD \
   -e KAFKA_LOG_LEVEL="${KAFKA_LOG_LEVEL:-WARN}" \

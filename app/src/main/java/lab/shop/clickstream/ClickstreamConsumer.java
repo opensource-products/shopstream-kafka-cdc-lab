@@ -22,6 +22,7 @@ import java.util.concurrent.CountDownLatch;
 import lab.shop.Command;
 import lab.shop.config.AppConfig;
 import lab.shop.config.Args;
+import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRebalanceListener;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -68,6 +69,8 @@ public final class ClickstreamConsumer implements Command {
     private final int idleExitMs;
     private final int crashAfterReceived;
     private final int crashBeforeCommit;
+    private final int maxPollIntervalMs;
+    private final String groupProtocol;
 
     // Buffered ("received but not yet written") records, and the offsets they will let us commit.
     private final List<String> buffer = new ArrayList<>();
@@ -98,6 +101,11 @@ public final class ClickstreamConsumer implements Command {
         this.idleExitMs = args.integer("idle-exit-ms", 0);
         this.crashAfterReceived = args.integer("crash-after-received", 0);
         this.crashBeforeCommit = args.integer("crash-before-commit", 0);
+        this.maxPollIntervalMs = args.integer("max-poll-interval-ms", 60_000);
+        this.groupProtocol = args.str("group-protocol", "classic");
+        if (!groupProtocol.equals("classic") && !groupProtocol.equals("consumer")) {
+            throw new IllegalArgumentException("--group-protocol must be classic or consumer");
+        }
     }
 
     @Override
@@ -106,7 +114,7 @@ public final class ClickstreamConsumer implements Command {
         p.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, config.bootstrapServers());
         // Consumers with the same group.id share the topic's partitions and one set of committed offsets.
         p.put(ConsumerConfig.GROUP_ID_CONFIG, group);
-        p.put(ConsumerConfig.CLIENT_ID_CONFIG, group + "-" + ProcessHandle.current().pid());
+        p.put(ConsumerConfig.CLIENT_ID_CONFIG, group + "-" + Instance.name());
         // Deserializers: bytes -> String. We parse the JSON ourselves, so a bad value can't crash the poll loop.
         p.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());
         p.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());
@@ -115,7 +123,13 @@ public final class ClickstreamConsumer implements Command {
         // Max records one poll() returns. Small values make the commit demos easy to follow.
         p.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, maxPoll);
         // If we don't call poll() within this time, the consumer leaves the group and its partitions move.
-        p.put(ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG, 60_000);
+        p.put(ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG, maxPollIntervalMs);
+        // Rebalance protocol (M8):
+        //   classic  = the original protocol: the CLIENTS run the assignment; with the default assignor a
+        //              rebalance revokes EVERY partition from EVERY member first ("stop the world").
+        //   consumer = KIP-848 (default broker-side in Kafka 4): the BROKER computes the assignment and moves
+        //              only the partitions that need to move; the others keep processing.
+        p.put(ConsumerConfig.GROUP_PROTOCOL_CONFIG, groupProtocol);
         p.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, !manual);
         if (!manual) {
             p.put(ConsumerConfig.AUTO_COMMIT_INTERVAL_MS_CONFIG, autoCommitMs);
@@ -147,8 +161,8 @@ public final class ClickstreamConsumer implements Command {
             }
         }, "shutdown"));
 
-        log.info("Consuming {} as group={} commit={} batch={} maxPoll={}{} from={} -> {}",
-                topic, group, manual ? "MANUAL" : "AUTO", batchSize, maxPoll,
+        log.info("Consuming {} as group={} protocol={} commit={} batch={} maxPoll={}{} from={} -> {}",
+                topic, group, groupProtocol, manual ? "MANUAL" : "AUTO", batchSize, maxPoll,
                 manual ? "" : " autoCommitMs=" + autoCommitMs, from, sinkPath);
 
         try {
@@ -235,8 +249,9 @@ public final class ClickstreamConsumer implements Command {
         }
         sink.flush();
         sinkChannel.force(false);           // fsync: the write survives a crash
-        written += buffer.size();
-        log.info("wrote {} records ({}) total written={}", buffer.size(), reason, written);
+        int batch = buffer.size();
+        written += batch;
+        log.info("wrote {} records ({}) total written={}", batch, reason, written);
         buffer.clear();
 
         if (crashBeforeCommit > 0 && written >= crashBeforeCommit) {
@@ -245,8 +260,17 @@ public final class ClickstreamConsumer implements Command {
 
         if (manual) {
             // Synchronous: returns only when the broker stored the offsets (retries on retriable errors).
-            consumer.commitSync(pendingOffsets);
-            log.info("committed {}", describe(pendingOffsets));
+            try {
+                consumer.commitSync(pendingOffsets);
+                log.info("committed {}", describe(pendingOffsets));
+            } catch (CommitFailedException kickedOut) {
+                // We took longer than max.poll.interval.ms between polls, so the group removed us and
+                // gave our partitions away. The work is written but its offsets aren't committed: the new
+                // owner will re-read those records (duplicates, not loss). The next poll() rejoins the group.
+                log.error("commit REJECTED: removed from the group (time between polls > max.poll.interval.ms = {} ms). "
+                        + "These {} written records will be re-delivered (duplicates). Rejoining on next poll.",
+                        maxPollIntervalMs, batch);
+            }
         }
         pendingOffsets.clear();
     }
