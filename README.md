@@ -12,8 +12,8 @@ Only Docker is needed on the host. Java 21 and Maven run inside a pinned Docker 
 | 1 | Kafka basics + tool check | [M01](docs/milestones/M01-kafka-basics.md) |
 | 2 | Docker stack + readiness | [M02](docs/milestones/M02-docker-stack.md) |
 | 3 | Kafka CLI | [M03](docs/milestones/M03-kafka-cli.md) |
-| 4 | Java producer/consumer | coming next |
-| 5 | MySQL binlog + Debezium | |
+| 4 | Java producer/consumer | [M04](docs/milestones/M04-java-producer-consumer.md) |
+| 5 | MySQL binlog + Debezium | coming next |
 | 6 | Java CDC consumer + projector | |
 | 7 | Completion-signal handoff | |
 | 8 | Partitions, groups, replay | |
@@ -25,6 +25,8 @@ Only Docker is needed on the host. Java 21 and Maven run inside a pinned Docker 
 cp .env.example .env
 make check      # M1: tools
 make up         # M2: start the stack and wait until it's ready
+make app-build  # M4: build the Java app in Docker
+scripts/app.sh produce-clicks --count 30
 make down       # stop, keep data   (make clean = wipe all data)
 ```
 

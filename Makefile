@@ -1,6 +1,6 @@
 # ShopStream lab. Every target runs from the project root.
 
-.PHONY: help env check up ready ps logs down clean topics clickstream-topic
+.PHONY: help env check up ready ps logs down clean topics clickstream-topic app-build
 
 help:            ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -35,6 +35,10 @@ topics:          ## List topics with partition counts
 clickstream-topic: ## Create shop.app.clickstream (3 partitions, 7-day retention) if missing
 	scripts/kafka.sh topics --create --if-not-exists --topic shop.app.clickstream \
 	  --partitions 3 --replication-factor 1 --config retention.ms=604800000
+
+# --- M4: Java app (built and run in Docker) -----------------------------------
+app-build:       ## Compile, test and package app/target/shopstream-app.jar (in Docker)
+	scripts/app.sh build
 
 clean:           ## Stop and DELETE volumes: all Kafka data and MySQL data are wiped
 	@read -p "This deletes ALL Kafka topics/offsets and MySQL data. Type 'wipe' to continue: " a; \

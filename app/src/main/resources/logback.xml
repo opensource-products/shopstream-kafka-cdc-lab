@@ -1,0 +1,18 @@
+<configuration>
+  <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%d{HH:mm:ss.SSS} %-5level %-20logger{0} %msg%n</pattern>
+    </encoder>
+  </appender>
+
+  <!-- Our own classes: INFO, so every send/poll/commit is visible. -->
+  <logger name="lab.shop" level="INFO"/>
+
+  <!-- Kafka client internals are chatty at INFO (full config dump on start).
+       WARN keeps real problems visible. Set to INFO to watch group joins and rebalances. -->
+  <logger name="org.apache.kafka" level="${KAFKA_LOG_LEVEL:-WARN}"/>
+
+  <root level="WARN">
+    <appender-ref ref="STDOUT"/>
+  </root>
+</configuration>

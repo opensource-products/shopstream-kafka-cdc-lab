@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Build and run the Java app entirely in Docker (no local JDK needed).
+#   scripts/app.sh build                      compile + test + package app/target/shopstream-app.jar
+#   scripts/app.sh <command> [--opt value]    run the jar on the compose network
+#
+# Builds use $MAVEN_IMAGE (Maven 3.9.16 + Temurin 21). Downloaded dependencies are cached in
+# the Docker volume "shopstream-m2" so the second build is fast and offline-friendly.
+# Runs join the network "<project>_default", so the app reaches Kafka at kafka:29092 (INTERNAL listener).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+set -a; [ -f .env ] && . ./.env; set +a
+MAVEN_IMAGE=${MAVEN_IMAGE:-maven:3.9.16-eclipse-temurin-21}
+NETWORK="${COMPOSE_PROJECT_NAME:-shopstream}_default"
+JAR=app/target/shopstream-app.jar
+
+[ $# -ge 1 ] || { sed -n '2,4p' "$0"; exit 1; }
+
+if [ "$1" = build ]; then
+  shift
+  exec docker run --rm -v "$PWD/app":/src -v shopstream-m2:/root/.m2 -w /src \
+    "$MAVEN_IMAGE" mvn -B -q package "$@"
+fi
+
+[ -f "$JAR" ] || { echo "No $JAR yet. Run: make app-build" >&2; exit 1; }
+mkdir -p out
+tty=(); [ -t 0 ] && [ -t 1 ] && tty=(-t)
+# --init: a tiny init process forwards Ctrl-C/SIGTERM to Java so graceful shutdown works.
+exec docker run --rm -i "${tty[@]}" --init --network "$NETWORK" \
+  -e KAFKA_BOOTSTRAP_SERVERS=kafka:29092 -e OUT_DIR=/out \
+  -e KAFKA_LOG_LEVEL="${KAFKA_LOG_LEVEL:-WARN}" \
+  -v "$PWD/$JAR":/app.jar:ro -v "$PWD/out":/out \
+  "$MAVEN_IMAGE" java -jar /app.jar "$@"
