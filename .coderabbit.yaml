@@ -1,0 +1,102 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# CodeRabbit AI code review for the ShopStream Kafka + Debezium lab.
+# Takes effect once the CodeRabbit GitHub App is installed on the repository.
+# The path_instructions below encode this lab's own rules, so reviews check what matters HERE.
+language: en-US
+tone_instructions: >-
+  This is a teaching project. Be direct and specific, explain WHY something is a problem
+  (especially Kafka/CDC delivery semantics), and prefer one clear suggestion over many nitpicks.
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  review_status: true
+  collapse_walkthrough: false
+  sequence_diagrams: true
+  poem: false
+  in_progress_fortune: false
+
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - main
+
+  # Generated or local-only files: never review.
+  path_filters:
+    - "!**/target/**"
+    - "!out/**"
+    - "!**/*.jsonl"
+
+  path_instructions:
+    - path: "app/src/main/java/**/*.java"
+      instructions: |
+        Kafka consumer/producer rules this lab relies on. Flag any change that breaks them:
+        - Offsets are committed only AFTER the record's effect is durable (process -> flush -> commitSync).
+          Never enable auto-commit for code that buffers or processes asynchronously.
+        - Every consumer effect must be idempotent under re-delivery (dedupe via processed_events /
+          deterministic ids, upserts, recompute instead of increment).
+        - CDC parsing must never throw on bad input: return ParseResult.Invalid instead. Handle null values
+          (tombstones), op=r snapshots, missing before/after, and unknown fields.
+        - Infrastructure errors (DB/broker down) must not be swallowed or committed past.
+        - No secrets in code or logs; credentials come from environment variables only.
+        - Producers: acks=all, idempotence on; check send callbacks / flush before committing input offsets.
+    - path: "app/src/test/java/**/*.java"
+      instructions: |
+        Tests feed PIT mutation testing (threshold in app/pom.xml). Flag assertions that only check the
+        "happy" value (e.g. only true paths of a boolean), since they let mutants survive.
+    - path: "app/pom.xml"
+      instructions: |
+        Every dependency and plugin version must be pinned (no ranges, no LATEST/RELEASE).
+        kafka-clients should stay on the broker's minor line. Do not lower pitest.threshold without a reason.
+    - path: "scripts/**/*.sh"
+      instructions: |
+        Must pass ShellCheck. Must work with macOS's bash 3.2 (no mapfile, no associative arrays, no ${var,,}).
+        Never put passwords on a command line visible in `ps` (use MYSQL_PWD / `-e VAR` without a value).
+        Validate any user input that is interpolated into SQL.
+    - path: "docker-compose.yml"
+      instructions: |
+        Images must use exact version tags (never latest). Healthchecks must test real readiness, not just
+        "process started". This is a single-broker LAB: replication factor 1 is intentional; flag anything that
+        claims production readiness. Credentials must come from .env variables.
+    - path: "connect/*.json"
+      instructions: |
+        Debezium connector config. Credentials must be ${env:...} placeholders. Sensitive columns must stay
+        in column.exclude.list. Changing topic.prefix or database.server.id breaks existing offsets and topics.
+    - path: "docker/mysql/**"
+      instructions: |
+        MySQL init runs only on an empty volume. Foreign keys must stay ON DELETE RESTRICT (cascaded deletes are
+        not written to the binlog as row events, so CDC would miss them). Debezium user = least privilege.
+    - path: "sql/**/*.sql"
+      instructions: |
+        Change scripts must stay re-runnable (they delete their own previous run first) and must not depend on
+        auto-increment values.
+    - path: ".github/workflows/**"
+      instructions: |
+        Third-party actions must be pinned to full commit SHAs with a version comment. Keep permissions minimal
+        (contents: read). No real secrets: CI uses throwaway credentials from scripts/ci-env.sh.
+    - path: "docs/**/*.md"
+      instructions: |
+        Milestone docs must match the code and the observed output. Flag commands that would not run as written
+        (wrong script names, options, or topic names), and claims of production readiness.
+
+  tools:
+    github-checks:
+      enabled: true
+    shellcheck:
+      enabled: true
+    actionlint:
+      enabled: true
+    yamllint:
+      enabled: true
+    markdownlint:
+      enabled: true
+    gitleaks:
+      enabled: true
+    pmd:
+      enabled: true
+
+chat:
+  auto_reply: true
