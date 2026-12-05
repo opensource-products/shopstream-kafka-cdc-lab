@@ -104,6 +104,28 @@ class DebeziumEnvelopeParserTest {
     }
 
     @Test
+    void positionZeroIsValidButMissingTableIsNot() {
+        String ok = "{\"after\":" + order("PAID") + ",\"op\":\"c\",\"source\":" + source("false", "g", 0, 0) + "}";
+        assertInstanceOf(ParseResult.Change.class, parser.parse("{\"id\":1005}", ok));
+        String noTable = ok.replace("\"table\":\"orders\",", "");
+        assertInstanceOf(ParseResult.Invalid.class, parser.parse("{\"id\":1005}", noTable));
+        String noFile = ok.replace("\"file\":\"mysql-bin.000007\",", "");
+        assertInstanceOf(ParseResult.Invalid.class, parser.parse("{\"id\":1005}", noFile));
+    }
+
+    @Test
+    void streamedEventIsNotSnapshotAndLagNeedsSourceTime() {
+        String v = "{\"after\":" + order("PAID") + ",\"op\":\"c\",\"source\":"
+                + source("false", "g", 5, 0).replace("\"ts_ms\":1796471453000", "\"ts_ms\":0") + ",\"ts_ms\":100}";
+        ChangeEvent e = ((ParseResult.Change) parser.parse("{\"id\":1005}", v)).event();
+        assertEquals(false, e.isSnapshot());
+        assertEquals(-1, e.captureLagMs(), "no source timestamp -> lag unknown");
+        assertEquals("c", e.op().code());
+        assertEquals(Op.UPDATE, Op.fromCode("u").orElseThrow());
+        assertTrue(Op.fromCode("z").isEmpty());
+    }
+
+    @Test
     void malformedInputsAreInvalidNotExceptions() {
         assertInstanceOf(ParseResult.Invalid.class, parser.parse("{\"id\":1}", "this is not json"));
         assertInstanceOf(ParseResult.Invalid.class, parser.parse("not-json", "{}"));

@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
+# The MySQL checks use single quotes on purpose: $MYSQL_* must expand INSIDE the container.
+# shellcheck disable=SC2016
 # Milestone 2: prove each service is READY (does real work), not just "started".
 # Waits up to TIMEOUT seconds per check. Run from anywhere: `make ready`.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 TIMEOUT=${TIMEOUT:-180}
 set -a; [ -f .env ] && . ./.env; set +a
 

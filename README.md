@@ -35,3 +35,18 @@ make down       # stop, keep data   (make clean = wipe all data)
 ```
 
 Credentials in `.env.example` are demo-only. `.env` is gitignored.
+
+## Quality checks and CI
+
+Every pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Run the same checks locally:
+
+| Check | Local command | What it does |
+|---|---|---|
+| Lint | `make lint` | Checkstyle on Java ([rules](app/config/checkstyle.xml)), ShellCheck on scripts, compose and connector JSON validation |
+| Unit tests | `make test` | JUnit: CDC parsing, typed column access, CDC to business-event rules, CLI parsing |
+| Mutation tests | `make mutation` | PIT mutates the tested logic and re-runs the tests. The build fails below **95%** killed (`pitest.threshold` in `app/pom.xml`). Report: `app/target/pit-reports/index.html` |
+| Integration test | `make up && make app-build && make e2e` | [`scripts/e2e-test.sh`](scripts/e2e-test.sh) runs 31 assertions against the real stack: snapshot, insert/update/delete through CDC, read model, notifications on two consumer groups, idempotent replay, batch completion handoff, producer/consumer with manual commits |
+
+`make e2e` and `make lab-reset` return the lab to seed state (connector, topics, groups, sink, shop rows) without wiping volumes.
+
+Changes go through a branch and a pull request. CI must pass before merging.

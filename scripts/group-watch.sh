@@ -3,7 +3,7 @@
 #   scripts/group-watch.sh m8-scale
 # Shows: which member (CLIENT-ID = group-<container>) owns which partition, committed offset, lag.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 [ $# -eq 1 ] || { echo "usage: $0 <group>"; exit 1; }
 while true; do
   out=$(scripts/kafka.sh consumer-groups --describe --group "$1" 2>&1 | grep -v '^$')

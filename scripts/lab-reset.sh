@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Put the lab back to its starting state WITHOUT wiping Docker volumes (faster than `make clean`):
+#   - stop any running app containers (scripts/app.sh)
+#   - reset the Debezium connector: stop, delete offsets, delete it, delete shop.cdc.* topics
+#   - delete the app topics and consumer groups created by M6-M8
+#   - empty the sink database
+#   - restore the shop database to the seed rows (undo db-insert/update/delete and batch runs)
+# The next `make connector` takes a fresh snapshot of the seed data.
+# Keeps shop.app.clickstream (your M3/M4 data).
+set -euo pipefail
+cd "$(dirname "$0")/.." || exit 1
+
+echo "== stopping app containers"
+# (xargs instead of mapfile: macOS ships bash 3.2, which has no mapfile)
+docker ps -q --filter ancestor="${MAVEN_IMAGE:-maven:3.9.16-eclipse-temurin-21}" | xargs -r docker stop -t 10 >/dev/null
+
+echo "== connector + CDC topics"
+scripts/connector.sh reset
+
+echo "== app topics and consumer groups"
+for t in shop.app.notifications shop.app.batch-completed; do
+  scripts/kafka.sh topics --delete --if-exists --topic "$t" && echo "deleted topic $t"
+done
+groups=$(scripts/kafka.sh consumer-groups --list 2>/dev/null \
+  | grep -E '^(projector|notifier|email-sender|sms-sender|cdc-print-|wait-batch-|m4-|m8-|e2e-|console-consumer-)' || true)
+for g in $groups; do
+  scripts/kafka.sh consumer-groups --delete --group "$g" >/dev/null 2>&1 && echo "deleted group $g"
+done
+
+echo "== sink"
+make -s sink-reset
+
+echo "== shop seed data"
+scripts/db.sh -e "
+DELETE FROM invoices    WHERE batch_id IS NOT NULL OR order_id >= 1005;
+DELETE FROM batch_runs;
+DELETE FROM order_items WHERE order_id >= 1005;
+DELETE FROM orders      WHERE id >= 1005;
+DELETE FROM customers   WHERE id >= 6;
+INSERT IGNORE INTO customers (id, email, full_name, phone, password_hash, marketing_opt_in)
+  VALUES (5, 'elena@example.com', 'Elena Rossi', NULL, 'demo-hash-5', TRUE);
+UPDATE products SET price = 89.99 WHERE id = 1;
+UPDATE products SET stock = 15    WHERE id = 3;
+SELECT (SELECT COUNT(*) FROM customers) AS customers, (SELECT COUNT(*) FROM orders) AS orders,
+       (SELECT COUNT(*) FROM order_items) AS items, (SELECT COUNT(*) FROM invoices) AS invoices;"
+echo "== lab reset done (next: make connector)"
