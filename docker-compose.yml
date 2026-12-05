@@ -117,6 +117,14 @@ services:
       CONNECT_KEY_CONVERTER_SCHEMAS_ENABLE: "true"
       CONNECT_VALUE_CONVERTER_SCHEMAS_ENABLE: "true"
       HEAP_OPTS: "-Xms256m -Xmx1g"
+      # Secrets stay out of connector JSON (and out of the REST API / _connect_configs topic):
+      # the connector config says ${env:MYSQL_DEBEZIUM_PASSWORD} and Connect resolves it from
+      # this container's environment at runtime. The allowlist limits which variables can be read.
+      CONNECT_CONFIG_PROVIDERS: env
+      CONNECT_CONFIG_PROVIDERS_ENV_CLASS: org.apache.kafka.common.config.provider.EnvVarConfigProvider
+      CONNECT_CONFIG_PROVIDERS_ENV_PARAM_ALLOWLIST_PATTERN: "^MYSQL_DEBEZIUM_.*$$"
+      MYSQL_DEBEZIUM_USER: ${MYSQL_DEBEZIUM_USER}
+      MYSQL_DEBEZIUM_PASSWORD: ${MYSQL_DEBEZIUM_PASSWORD}
     healthcheck:
       # Ready = REST API answers AND the MySQL connector plugin is loaded.
       test: ["CMD-SHELL", "curl -fs http://localhost:8083/connector-plugins | grep -q MySqlConnector"]

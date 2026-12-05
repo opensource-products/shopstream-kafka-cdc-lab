@@ -13,8 +13,8 @@ Only Docker is needed on the host. Java 21 and Maven run inside a pinned Docker 
 | 2 | Docker stack + readiness | [M02](docs/milestones/M02-docker-stack.md) |
 | 3 | Kafka CLI | [M03](docs/milestones/M03-kafka-cli.md) |
 | 4 | Java producer/consumer | [M04](docs/milestones/M04-java-producer-consumer.md) |
-| 5 | MySQL binlog + Debezium | coming next |
-| 6 | Java CDC consumer + projector | |
+| 5 | MySQL binlog + Debezium | [M05](docs/milestones/M05-debezium-cdc.md) |
+| 6 | Java CDC consumer + projector | coming next |
 | 7 | Completion-signal handoff | |
 | 8 | Partitions, groups, replay | |
 | 9 | Failures, retry, DLQ | |
@@ -27,6 +27,8 @@ make check      # M1: tools
 make up         # M2: start the stack and wait until it's ready
 make app-build  # M4: build the Java app in Docker
 scripts/app.sh produce-clicks --count 30
+make connector  # M5: register Debezium; then make db-insert / db-update / db-delete
+scripts/cdc-peek.sh orders
 make down       # stop, keep data   (make clean = wipe all data)
 ```
 

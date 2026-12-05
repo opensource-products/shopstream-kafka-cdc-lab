@@ -1,6 +1,6 @@
 # ShopStream lab. Every target runs from the project root.
 
-.PHONY: help env check up ready ps logs down clean topics clickstream-topic app-build
+.PHONY: help env check up ready ps logs down clean topics clickstream-topic app-build connector connector-status db-insert db-update db-delete cdc-topics
 
 help:            ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -39,6 +39,26 @@ clickstream-topic: ## Create shop.app.clickstream (3 partitions, 7-day retention
 # --- M4: Java app (built and run in Docker) -----------------------------------
 app-build:       ## Compile, test and package app/target/shopstream-app.jar (in Docker)
 	scripts/app.sh build
+
+# --- M5: Debezium CDC --------------------------------------------------------
+connector:       ## Register (or update) the Debezium MySQL connector and wait for RUNNING
+	@scripts/connector.sh register
+
+connector-status: ## Connector/task state, plus the source offset (binlog position + GTIDs)
+	@scripts/connector.sh status
+	@scripts/connector.sh offsets
+
+db-insert:       ## Source change: new customer + order 1005 (op=c)
+	@scripts/db.sh sql/changes/01-insert.sql
+
+db-update:       ## Source change: order 1005 PLACED->PAID->SHIPPED, product price (op=u)
+	@scripts/db.sh sql/changes/02-update.sql
+
+db-delete:       ## Source change: delete an order item and customer 5 (op=d + tombstone)
+	@scripts/db.sh sql/changes/03-delete.sql
+
+cdc-topics:      ## CDC topics with per-partition end offsets
+	@scripts/kafka.sh get-offsets --topic-partitions 'shop\.cdc\..*' 2>/dev/null | sort
 
 clean:           ## Stop and DELETE volumes: all Kafka data and MySQL data are wiped
 	@read -p "This deletes ALL Kafka topics/offsets and MySQL data. Type 'wipe' to continue: " a; \

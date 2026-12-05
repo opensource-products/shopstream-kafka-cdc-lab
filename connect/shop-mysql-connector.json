@@ -1,0 +1,30 @@
+{
+  "connector.class": "io.debezium.connector.mysql.MySqlConnector",
+  "tasks.max": "1",
+
+  "database.hostname": "mysql",
+  "database.port": "3306",
+  "database.user": "${env:MYSQL_DEBEZIUM_USER}",
+  "database.password": "${env:MYSQL_DEBEZIUM_PASSWORD}",
+  "database.server.id": "184054",
+
+  "topic.prefix": "shop.cdc",
+  "database.include.list": "shop",
+  "table.include.list": "shop.customers,shop.products,shop.orders,shop.order_items,shop.invoices,shop.batch_runs",
+  "column.exclude.list": "shop.customers.password_hash",
+
+  "snapshot.mode": "initial",
+  "decimal.handling.mode": "string",
+  "tombstones.on.delete": "true",
+  "include.schema.changes": "false",
+
+  "schema.history.internal.kafka.bootstrap.servers": "kafka:29092",
+  "schema.history.internal.kafka.topic": "shop.cdc.schema-history",
+
+  "topic.creation.default.replication.factor": "1",
+  "topic.creation.default.partitions": "3",
+  "topic.creation.default.cleanup.policy": "compact",
+
+  "errors.log.enable": "true",
+  "errors.log.include.messages": "false"
+}
