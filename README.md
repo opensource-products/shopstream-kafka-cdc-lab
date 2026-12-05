@@ -15,8 +15,8 @@ Only Docker is needed on the host. Java 21 and Maven run inside a pinned Docker 
 | 4 | Java producer/consumer | [M04](docs/milestones/M04-java-producer-consumer.md) |
 | 5 | MySQL binlog + Debezium | [M05](docs/milestones/M05-debezium-cdc.md) |
 | 6 | Java CDC consumer + projector | [M06](docs/milestones/M06-cdc-consumers.md) |
-| 7 | Completion-signal handoff | coming next |
-| 8 | Partitions, groups, replay | |
+| 7 | Completion-signal handoff | [M07](docs/milestones/M07-completion-handoff.md) |
+| 8 | Partitions, groups, replay | coming next |
 | 9 | Failures, retry, DLQ | |
 | 10 | Capstone + production topics | |
 
@@ -30,6 +30,7 @@ scripts/app.sh produce-clicks --count 30
 make connector  # M5: register Debezium; then make db-insert / db-update / db-delete
 scripts/cdc-peek.sh orders
 scripts/app.sh project --idle-exit-ms 3000   # M6: CDC -> sink read model (make sink-show)
+make batch-topic && make handoff BATCH=nightly-001   # M7: job -> verified completion -> report (projector running)
 make down       # stop, keep data   (make clean = wipe all data)
 ```
 

@@ -1,6 +1,6 @@
 # ShopStream lab. Every target runs from the project root.
 
-.PHONY: help env check up ready ps logs down clean topics clickstream-topic app-build connector connector-status db-insert db-update db-delete cdc-topics notifications-topic sink-show sink-reset
+.PHONY: help env check up ready ps logs down clean topics clickstream-topic app-build connector connector-status db-insert db-update db-delete cdc-topics notifications-topic sink-show sink-reset batch-topic invoice-batch handoff
 
 help:            ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -74,7 +74,22 @@ sink-show:       ## Show the downstream read model and sent notifications
 
 sink-reset:      ## Empty the downstream sink tables (the read model can always be rebuilt from CDC)
 	@DB=sink scripts/db.sh -e "TRUNCATE processed_events; TRUNCATE order_state; TRUNCATE customer_order_summary; \
-	  TRUNCATE customer_contacts; TRUNCATE notifications_sent;" && echo "sink tables emptied"
+	  TRUNCATE customer_contacts; TRUNCATE notifications_sent; TRUNCATE report_runs; \
+	  CREATE TABLE IF NOT EXISTS invoice_ledger (invoice_id BIGINT PRIMARY KEY); TRUNCATE invoice_ledger;" \
+	  && echo "sink tables emptied"
+
+# --- M7: completion signal + handoff ------------------------------------------
+batch-topic:     ## Create shop.app.batch-completed (compacted, key = batch id) if missing
+	scripts/kafka.sh topics --create --if-not-exists --topic shop.app.batch-completed \
+	  --partitions 1 --replication-factor 1 --config cleanup.policy=compact
+
+invoice-batch:   ## Run the upstream invoice job: make invoice-batch BATCH=nightly-001
+	@scripts/invoice-batch.sh $(BATCH)
+
+handoff:         ## Full chain: job -> wait for verified completion -> one-shot report (BATCH=...)
+	scripts/invoice-batch.sh $(BATCH)
+	scripts/app.sh wait-batch --batch-id $(BATCH)
+	scripts/app.sh report --batch-id $(BATCH)
 
 clean:           ## Stop and DELETE volumes: all Kafka data and MySQL data are wiped
 	@read -p "This deletes ALL Kafka topics/offsets and MySQL data. Type 'wipe' to continue: " a; \

@@ -1,5 +1,7 @@
 -- INSERT: a new customer places an order (one transaction -> several CDC events, op = "c").
 -- Re-runnable: removes its own previous run first (those deletes produce CDC events too).
+-- (Children first: the foreign keys are RESTRICT. M7's batch job may have invoiced order 1005.)
+DELETE FROM invoices    WHERE order_id = 1005;
 DELETE FROM order_items WHERE order_id = 1005;
 DELETE FROM orders      WHERE id = 1005;
 DELETE FROM customers   WHERE id = 6;

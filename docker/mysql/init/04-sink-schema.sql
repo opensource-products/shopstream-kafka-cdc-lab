@@ -53,6 +53,19 @@ CREATE TABLE notifications_sent (
   sent_at         TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
 );
 
+-- Invoices projected from invoices CDC (M7). wait-batch counts rows per batch_id.
+-- (Also created by the app at startup, for stacks initialised before M7.)
+CREATE TABLE invoice_ledger (
+  invoice_id     BIGINT        NOT NULL PRIMARY KEY,
+  order_id       BIGINT        NOT NULL,
+  batch_id       VARCHAR(64)   NULL,
+  invoice_number VARCHAR(32)   NOT NULL,
+  amount         DECIMAL(12,2) NOT NULL,
+  status         VARCHAR(16)   NOT NULL,
+  projected_at   TIMESTAMP(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  KEY idx_ledger_batch (batch_id)
+);
+
 -- Output of the one-shot daily sales report (M7).
 CREATE TABLE report_runs (
   batch_id       VARCHAR(64)   NOT NULL PRIMARY KEY,

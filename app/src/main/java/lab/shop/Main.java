@@ -1,5 +1,7 @@
 package lab.shop;
 
+import lab.shop.batch.BatchWaiter;
+import lab.shop.batch.SalesReport;
 import lab.shop.cdc.CdcPrinter;
 import lab.shop.clickstream.ClickstreamConsumer;
 import lab.shop.clickstream.ClickstreamProducer;
@@ -48,6 +50,8 @@ public final class Main {
             case "project" -> new OrderProjector(config, args);
             case "notify" -> new NotificationService(config, args);
             case "send" -> new NotificationSender(config, args);
+            case "wait-batch" -> new BatchWaiter(config, args);
+            case "report" -> new SalesReport(config, args);
             default -> null;
         };
         if (cmd == null) {
@@ -74,6 +78,9 @@ public final class Main {
               project         [--group projector] [--idle-exit-ms 0]  orders+customers CDC -> sink read model
               notify          [--group notifier] [--max-age-min 60]   orders CDC -> shop.app.notifications
               send            --channel email|sms [--group <channel>-sender] [--contact-wait-sec 5]
+
+              wait-batch      --batch-id X [--timeout-sec 120]   source COMPLETED + all invoices processed -> handoff
+              report          --batch-id X                       one-shot report; refuses without the handoff
 
               --idle-exit-ms N  exit after N ms without records (one-shot mode); 0 = run until Ctrl-C
               --from earliest|latest  where a NEW group starts

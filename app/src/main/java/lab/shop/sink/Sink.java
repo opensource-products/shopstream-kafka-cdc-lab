@@ -46,6 +46,17 @@ public final class Sink implements AutoCloseable {
                   deleted          BOOLEAN      NOT NULL DEFAULT FALSE,
                   updated_at       TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
                 )""");
+            st.execute("""
+                CREATE TABLE IF NOT EXISTS invoice_ledger (
+                  invoice_id     BIGINT        NOT NULL PRIMARY KEY,
+                  order_id       BIGINT        NOT NULL,
+                  batch_id       VARCHAR(64)   NULL,
+                  invoice_number VARCHAR(32)   NOT NULL,
+                  amount         DECIMAL(12,2) NOT NULL,
+                  status         VARCHAR(16)   NOT NULL,
+                  projected_at   TIMESTAMP(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                  KEY idx_ledger_batch (batch_id)
+                )""");
         }
     }
 

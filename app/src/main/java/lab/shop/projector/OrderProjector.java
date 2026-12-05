@@ -26,6 +26,7 @@ import org.slf4j.LoggerFactory;
  *
  *   shop.cdc.shop.orders     -> sink.order_state (one row per order)  -> sink.customer_order_summary
  *   shop.cdc.shop.customers  -> sink.customer_contacts                (used by the notification senders)
+ *   shop.cdc.shop.invoices   -> sink.invoice_ledger                   (counted by wait-batch, read by report; M7)
  *
  * IDEMPOTENT CONSUMER: each change is applied in ONE database transaction together with an insert into
  * sink.processed_events(consumer_group, event_id). If the event was already applied (Kafka re-delivery
@@ -35,7 +36,8 @@ import org.slf4j.LoggerFactory;
 public final class OrderProjector implements Command, PollLoop.Handler {
 
     private static final Logger log = LoggerFactory.getLogger(OrderProjector.class);
-    static final List<String> TOPICS = List.of("shop.cdc.shop.orders", "shop.cdc.shop.customers");
+    static final List<String> TOPICS =
+            List.of("shop.cdc.shop.orders", "shop.cdc.shop.customers", "shop.cdc.shop.invoices");
 
     private final AppConfig config;
     private final String group;
@@ -92,6 +94,7 @@ public final class OrderProjector implements Command, PollLoop.Handler {
             String effect = switch (e.table()) {
                 case "orders" -> applyOrder(e);
                 case "customers" -> applyCustomer(e);
+                case "invoices" -> applyInvoice(e);
                 default -> "ignored table";
             };
             db.commit();
@@ -204,6 +207,32 @@ public final class OrderProjector implements Command, PollLoop.Handler {
             ps.executeUpdate();
         }
         return "contact " + id + " upserted (phone=" + Rows.optText(row, "phone") + ")";
+    }
+
+    /** Invoices -> sink.invoice_ledger (M7). The batch waiter counts these rows per batch_id. */
+    private String applyInvoice(ChangeEvent e) throws SQLException {
+        if (e.op() == Op.DELETE) {
+            long id = Rows.requireLong(e.before(), "id");
+            exec("DELETE FROM invoice_ledger WHERE invoice_id = ?", id);
+            return "invoice " + id + " removed from ledger";
+        }
+        JsonNode row = e.after();
+        long id = Rows.requireLong(row, "id");
+        String batch = Rows.optText(row, "batch_id");
+        try (PreparedStatement ps = db.prepareStatement("""
+                INSERT INTO invoice_ledger (invoice_id, order_id, batch_id, invoice_number, amount, status)
+                VALUES (?, ?, ?, ?, ?, ?) AS n
+                ON DUPLICATE KEY UPDATE order_id = n.order_id, batch_id = n.batch_id,
+                  invoice_number = n.invoice_number, amount = n.amount, status = n.status""")) {
+            ps.setLong(1, id);
+            ps.setLong(2, Rows.requireLong(row, "order_id"));
+            ps.setString(3, batch);
+            ps.setString(4, Rows.requireText(row, "invoice_number"));
+            ps.setBigDecimal(5, Rows.requireDecimal(row, "amount"));
+            ps.setString(6, Rows.requireText(row, "status"));
+            ps.executeUpdate();
+        }
+        return "invoice " + id + " (" + Rows.requireText(row, "invoice_number") + ", batch=" + batch + ") in ledger";
     }
 
     private void exec(String sql, long id) throws SQLException {
