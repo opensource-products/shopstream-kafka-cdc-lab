@@ -6,7 +6,11 @@
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 TIMEOUT=${TIMEOUT:-180}
-set -a; [ -f .env ] && . ./.env; set +a
+set -a
+# .env is a local runtime file (gitignored), not code to lint.
+# shellcheck source=/dev/null
+[ -f .env ] && . ./.env
+set +a
 
 fail=0
 wait_for() {  # wait_for "label" command...

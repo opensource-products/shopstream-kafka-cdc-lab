@@ -9,7 +9,11 @@
 # Exit code 0 = all assertions passed. Used by CI (.github/workflows/ci.yml, job "integration").
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
-set -a; [ -f .env ] && . ./.env; set +a
+set -a
+# .env is a local runtime file (gitignored), not code to lint.
+# shellcheck source=/dev/null
+[ -f .env ] && . ./.env
+set +a
 
 passed=0; failed=0
 step()   { printf '\n### %s\n' "$*"; }
