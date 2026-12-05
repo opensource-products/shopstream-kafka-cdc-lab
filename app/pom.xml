@@ -6,7 +6,7 @@
 
   <groupId>lab.shop</groupId>
   <artifactId>shopstream-app</artifactId>
-  <version>0.4.0</version>
+  <version>0.6.0</version>
   <name>ShopStream lab app</name>
 
   <!--
@@ -22,6 +22,7 @@
     <slf4j.version>2.0.19</slf4j.version>
     <logback.version>1.6.7</logback.version>
     <junit.version>6.1.2</junit.version>
+    <mysql.jdbc.version>26.7.0</mysql.jdbc.version>
   </properties>
 
   <dependencies>
@@ -44,6 +45,12 @@
       <groupId>ch.qos.logback</groupId>
       <artifactId>logback-classic</artifactId>
       <version>${logback.version}</version>
+    </dependency>
+    <!-- MySQL JDBC driver for the sink database (M6+). -->
+    <dependency>
+      <groupId>com.mysql</groupId>
+      <artifactId>mysql-connector-j</artifactId>
+      <version>${mysql.jdbc.version}</version>
     </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>

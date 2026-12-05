@@ -7,9 +7,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; [ -f .env ] && . ./.env; set +a
-args=(docker exec -i -e MYSQL_PWD="$MYSQL_APP_PASSWORD" shop-mysql mysql -u"$MYSQL_APP_USER" --table shop)
+DB=${DB:-shop}   # DB=sink scripts/db.sh -e "..." queries the downstream database
+args=(docker exec -i -e MYSQL_PWD="$MYSQL_APP_PASSWORD" shop-mysql mysql -u"$MYSQL_APP_USER" --table "$DB")
 if [ $# -eq 0 ]; then
-  exec docker exec -it -e MYSQL_PWD="$MYSQL_APP_PASSWORD" shop-mysql mysql -u"$MYSQL_APP_USER" shop
+  exec docker exec -it -e MYSQL_PWD="$MYSQL_APP_PASSWORD" shop-mysql mysql -u"$MYSQL_APP_USER" "$DB"
 elif [ "$1" = -e ]; then
   shift; exec "${args[@]}" -e "$*"
 else

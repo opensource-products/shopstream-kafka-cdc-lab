@@ -33,6 +33,17 @@ CREATE TABLE order_state (
   deleted      BOOLEAN       NOT NULL DEFAULT FALSE
 );
 
+-- Customer contact details projected from customers CDC (M6). The senders read it.
+-- (Also created by the app at startup, for stacks initialised before M6.)
+CREATE TABLE customer_contacts (
+  customer_id      BIGINT       NOT NULL PRIMARY KEY,
+  email            VARCHAR(255) NULL,
+  phone            VARCHAR(32)  NULL,
+  marketing_opt_in BOOLEAN      NOT NULL DEFAULT FALSE,
+  deleted          BOOLEAN      NOT NULL DEFAULT FALSE,
+  updated_at       TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+);
+
 -- What the email/sms senders "sent" (M6/M8). UNIQUE stops a replay re-sending.
 CREATE TABLE notifications_sent (
   notification_id VARCHAR(128) NOT NULL PRIMARY KEY,

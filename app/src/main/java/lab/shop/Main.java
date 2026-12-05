@@ -1,10 +1,14 @@
 package lab.shop;
 
+import lab.shop.cdc.CdcPrinter;
 import lab.shop.clickstream.ClickstreamConsumer;
 import lab.shop.clickstream.ClickstreamProducer;
 import lab.shop.clickstream.ProcessedLogCheck;
 import lab.shop.config.AppConfig;
 import lab.shop.config.Args;
+import lab.shop.notify.NotificationSender;
+import lab.shop.notify.NotificationService;
+import lab.shop.projector.OrderProjector;
 
 /**
  * One entry point, one subcommand per lab exercise:
@@ -40,6 +44,10 @@ public final class Main {
             case "produce-clicks" -> new ClickstreamProducer(config, args);
             case "consume-clicks" -> new ClickstreamConsumer(config, args);
             case "check-clicks" -> new ProcessedLogCheck(config, args);
+            case "cdc-print" -> new CdcPrinter(config, args);
+            case "project" -> new OrderProjector(config, args);
+            case "notify" -> new NotificationService(config, args);
+            case "send" -> new NotificationSender(config, args);
             default -> null;
         };
         if (cmd == null) {
@@ -61,6 +69,14 @@ public final class Main {
                               [--delay-ms 0] [--max-poll 50] [--auto-commit-ms 1000] [--from earliest|latest]
                               [--idle-exit-ms 0] [--crash-after-received N] [--crash-before-commit N]
               check-clicks    [--group clickstream-reader]
+
+              cdc-print       [--idle-exit-ms 3000]                  parse every shop.cdc.shop.* record (read-only)
+              project         [--group projector] [--idle-exit-ms 0]  orders+customers CDC -> sink read model
+              notify          [--group notifier] [--max-age-min 60]   orders CDC -> shop.app.notifications
+              send            --channel email|sms [--group <channel>-sender] [--contact-wait-sec 5]
+
+              --idle-exit-ms N  exit after N ms without records (one-shot mode); 0 = run until Ctrl-C
+              --from earliest|latest  where a NEW group starts
             """);
     }
 

@@ -1,6 +1,6 @@
 # ShopStream lab. Every target runs from the project root.
 
-.PHONY: help env check up ready ps logs down clean topics clickstream-topic app-build connector connector-status db-insert db-update db-delete cdc-topics
+.PHONY: help env check up ready ps logs down clean topics clickstream-topic app-build connector connector-status db-insert db-update db-delete cdc-topics notifications-topic sink-show sink-reset
 
 help:            ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -59,6 +59,22 @@ db-delete:       ## Source change: delete an order item and customer 5 (op=d + t
 
 cdc-topics:      ## CDC topics with per-partition end offsets
 	@scripts/kafka.sh get-offsets --topic-partitions 'shop\.cdc\..*' 2>/dev/null | sort
+
+# --- M6: CDC consumers -----------------------------------------------------------
+notifications-topic: ## Create shop.app.notifications (3 partitions) if missing
+	scripts/kafka.sh topics --create --if-not-exists --topic shop.app.notifications \
+	  --partitions 3 --replication-factor 1 --config retention.ms=604800000
+
+sink-show:       ## Show the downstream read model and sent notifications
+	@DB=sink scripts/db.sh -e "SELECT * FROM customer_order_summary ORDER BY customer_id; \
+	  SELECT order_id, customer_id, status, total_amount, deleted FROM order_state ORDER BY order_id; \
+	  SELECT customer_id, email, phone, deleted FROM customer_contacts ORDER BY customer_id; \
+	  SELECT notification_id, channel, recipient, template FROM notifications_sent ORDER BY sent_at; \
+	  SELECT consumer_group, COUNT(*) AS processed_events FROM processed_events GROUP BY consumer_group;"
+
+sink-reset:      ## Empty the downstream sink tables (the read model can always be rebuilt from CDC)
+	@DB=sink scripts/db.sh -e "TRUNCATE processed_events; TRUNCATE order_state; TRUNCATE customer_order_summary; \
+	  TRUNCATE customer_contacts; TRUNCATE notifications_sent;" && echo "sink tables emptied"
 
 clean:           ## Stop and DELETE volumes: all Kafka data and MySQL data are wiped
 	@read -p "This deletes ALL Kafka topics/offsets and MySQL data. Type 'wipe' to continue: " a; \
