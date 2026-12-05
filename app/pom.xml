@@ -6,7 +6,7 @@
 
   <groupId>lab.shop</groupId>
   <artifactId>shopstream-app</artifactId>
-  <version>0.6.0</version>
+  <version>0.9.0</version>
   <name>ShopStream lab app</name>
 
   <!--
@@ -23,6 +23,13 @@
     <logback.version>1.6.7</logback.version>
     <junit.version>6.1.2</junit.version>
     <mysql.jdbc.version>26.7.0</mysql.jdbc.version>
+    <!-- Quality tooling (CI): lint, mutation testing. -->
+    <checkstyle.plugin.version>3.5.0</checkstyle.plugin.version>
+    <checkstyle.version>14.4.0</checkstyle.version>
+    <pitest.version>1.30.1</pitest.version>
+    <pitest.junit5.version>1.2.2</pitest.junit5.version>
+    <!-- Minimum % of mutants killed; the build fails below it. Raise it as tests improve. -->
+    <pitest.threshold>95</pitest.threshold>
   </properties>
 
   <dependencies>
@@ -72,6 +79,72 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
         <version>3.6.0</version>
+      </plugin>
+      <!-- LINT: `mvn checkstyle:check` (CI job "lint"). Rules in config/checkstyle.xml. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-checkstyle-plugin</artifactId>
+        <version>${checkstyle.plugin.version}</version>
+        <dependencies>
+          <dependency>
+            <groupId>com.puppycrawl.tools</groupId>
+            <artifactId>checkstyle</artifactId>
+            <version>${checkstyle.version}</version>
+          </dependency>
+        </dependencies>
+        <configuration>
+          <configLocation>config/checkstyle.xml</configLocation>
+          <includeTestSourceDirectory>true</includeTestSourceDirectory>
+          <consoleOutput>true</consoleOutput>
+          <failOnViolation>true</failOnViolation>
+          <violationSeverity>error</violationSeverity>
+        </configuration>
+      </plugin>
+      <!--
+        MUTATION TESTING: `mvn test-compile org.pitest:pitest-maven:mutationCoverage` (CI job "mutation").
+        PIT changes the code (flips conditions, removes calls, alters return values) and re-runs the tests.
+        A mutant the tests don't notice ("survived") shows logic the tests don't really check.
+        Scope: the pure logic with unit tests (CDC parsing, column access, notification rules).
+        Kafka/JDBC plumbing is covered by the integration test instead.
+      -->
+      <plugin>
+        <groupId>org.pitest</groupId>
+        <artifactId>pitest-maven</artifactId>
+        <version>${pitest.version}</version>
+        <dependencies>
+          <dependency>
+            <groupId>org.pitest</groupId>
+            <artifactId>pitest-junit5-plugin</artifactId>
+            <version>${pitest.junit5.version}</version>
+          </dependency>
+        </dependencies>
+        <configuration>
+          <targetClasses>
+            <param>lab.shop.cdc.DebeziumEnvelopeParser</param>
+            <param>lab.shop.cdc.Rows</param>
+            <param>lab.shop.cdc.Op</param>
+            <param>lab.shop.cdc.ChangeEvent*</param>
+            <param>lab.shop.notify.NotificationService</param>
+            <param>lab.shop.config.Args</param>
+          </targetClasses>
+          <targetTests>
+            <param>lab.shop.*Test</param>
+          </targetTests>
+          <excludedMethods>
+            <param>run</param>
+            <param>handle</param>
+            <param>beforeCommit</param>
+            <param>stats</param>
+            <param>lambda$handle$*</param>
+            <param>failOnUnused</param>
+          </excludedMethods>
+          <outputFormats>
+            <param>HTML</param>
+            <param>XML</param>
+          </outputFormats>
+          <timestampedReports>false</timestampedReports>
+          <mutationThreshold>${pitest.threshold}</mutationThreshold>
+        </configuration>
       </plugin>
       <!-- One runnable "fat" jar: java -jar target/shopstream-app.jar <command> -->
       <plugin>

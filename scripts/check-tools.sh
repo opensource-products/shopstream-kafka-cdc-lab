@@ -2,7 +2,7 @@
 # Milestone 1: check that everything the lab needs is present.
 # Only Docker is required on the host; Java runs inside a pinned Maven image.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 
 fail=0
 ok()   { printf '  [ OK ] %s\n' "$*"; }

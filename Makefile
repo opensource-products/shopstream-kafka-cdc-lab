@@ -1,6 +1,6 @@
 # ShopStream lab. Every target runs from the project root.
 
-.PHONY: help env check up ready ps logs down clean topics clickstream-topic app-build connector connector-status db-insert db-update db-delete cdc-topics notifications-topic sink-show sink-reset batch-topic invoice-batch handoff
+.PHONY: help env check up ready ps logs down clean topics clickstream-topic app-build connector connector-status db-insert db-update db-delete cdc-topics notifications-topic sink-show sink-reset batch-topic invoice-batch handoff lint test mutation e2e lab-reset
 
 help:            ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -90,6 +90,28 @@ handoff:         ## Full chain: job -> wait for verified completion -> one-shot 
 	scripts/invoice-batch.sh $(BATCH)
 	scripts/app.sh wait-batch --batch-id $(BATCH)
 	scripts/app.sh report --batch-id $(BATCH)
+
+# --- Quality: the same checks CI runs (.github/workflows/ci.yml) -------------
+MVN = docker run --rm -v "$(CURDIR)/app":/src -v shopstream-m2:/root/.m2 -w /src $${MAVEN_IMAGE:-maven:3.9.16-eclipse-temurin-21} mvn -B -q
+
+lint:            ## Checkstyle (Java) + ShellCheck (scripts) + compose and connector JSON validation
+	$(MVN) checkstyle:check
+	docker run --rm -v "$(CURDIR)":/mnt -w /mnt koalaman/shellcheck:v0.11.0 -x scripts/*.sh docker/mysql/init/*.sh
+	docker compose config -q
+	jq empty connect/shop-mysql-connector.json
+	@echo "lint OK"
+
+test:            ## Unit tests
+	$(MVN) test
+
+mutation:        ## PIT mutation testing (fails below the threshold in app/pom.xml); report in app/target/pit-reports
+	$(MVN) test-compile org.pitest:pitest-maven:mutationCoverage
+
+e2e:             ## End-to-end integration test against the running stack (resets lab state)
+	scripts/e2e-test.sh
+
+lab-reset:       ## Back to seed state without wiping volumes (connector, topics, groups, sink, shop rows)
+	scripts/lab-reset.sh
 
 clean:           ## Stop and DELETE volumes: all Kafka data and MySQL data are wiped
 	@read -p "This deletes ALL Kafka topics/offsets and MySQL data. Type 'wipe' to continue: " a; \

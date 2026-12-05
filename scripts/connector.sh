@@ -56,10 +56,14 @@ case "${1:-}" in
     # Full reset so the next `register` does a fresh SNAPSHOT:
     # stop -> delete stored offsets (KIP-875) -> delete connector -> delete CDC + schema-history topics.
     # Deleting the connector alone is NOT enough: re-registering the same name resumes from old offsets.
-    curl -fsS -X PUT "$URL/connectors/$NAME/stop" >/dev/null && echo "stopped"
-    sleep 2
-    curl -fsS -X DELETE "$URL/connectors/$NAME/offsets" | jq -r '.message // .'
-    curl -fsS -X DELETE "$URL/connectors/$NAME" && echo "deleted connector"
+    if curl -fsS "$URL/connectors/$NAME" >/dev/null 2>&1; then
+      curl -fsS -X PUT "$URL/connectors/$NAME/stop" >/dev/null && echo "stopped"
+      sleep 2
+      curl -fsS -X DELETE "$URL/connectors/$NAME/offsets" | jq -r '.message // .'
+      curl -fsS -X DELETE "$URL/connectors/$NAME" && echo "deleted connector"
+    else
+      echo "connector $NAME not registered (nothing to stop)"
+    fi
     for t in $(scripts/kafka.sh topics --list 2>/dev/null | tr -d '\r' | grep '^shop\.cdc\.'); do
       scripts/kafka.sh topics --delete --topic "$t" && echo "deleted topic $t"
     done ;;

@@ -8,7 +8,11 @@
 # Runs join the network "<project>_default", so the app reaches Kafka at kafka:29092 (INTERNAL listener).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-set -a; [ -f .env ] && . ./.env; set +a
+set -a
+# .env is a local runtime file (gitignored), not code to lint.
+# shellcheck source=/dev/null
+[ -f .env ] && . ./.env
+set +a
 MAVEN_IMAGE=${MAVEN_IMAGE:-maven:3.9.16-eclipse-temurin-21}
 NETWORK="${COMPOSE_PROJECT_NAME:-shopstream}_default"
 JAR=app/target/shopstream-app.jar
