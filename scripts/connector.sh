@@ -8,6 +8,7 @@
 #   scripts/connector.sh delete     remove the connector (its offsets stay in _connect_offsets)
 #   scripts/connector.sh reset      stop, wipe offsets, delete connector AND its topics (next register = fresh snapshot)
 #   CONNECTOR=avro scripts/connector.sh ...   the same for the Avro/schema-registry connector (M12)
+#   CONNECTOR=outbox scripts/connector.sh ... the outbox event router connector (M14)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 URL=http://localhost:8083
@@ -15,7 +16,8 @@ URL=http://localhost:8083
 case "${CONNECTOR:-json}" in
   json) NAME=shop-mysql;      CONFIG=connect/shop-mysql-connector.json;      PREFIX='^shop\.cdc\.' ;;
   avro) NAME=shop-mysql-avro; CONFIG=connect/shop-mysql-avro-connector.json; PREFIX='^shop\.avro\.' ;;
-  *) echo "CONNECTOR must be json or avro" >&2; exit 2 ;;
+  outbox) NAME=shop-mysql-outbox; CONFIG=connect/shop-mysql-outbox-connector.json; PREFIX='^shop\.(outbox|events)\.' ;;
+  *) echo "CONNECTOR must be json, avro or outbox" >&2; exit 2 ;;
 esac
 
 need() { command -v "$1" >/dev/null || { echo "need '$1' on PATH" >&2; exit 1; }; }
@@ -73,5 +75,5 @@ case "${1:-}" in
       scripts/kafka.sh topics --delete --topic "$t" && echo "deleted topic $t"
     done ;;
   *)
-    sed -n '2,11p' "$0"; exit 1 ;;
+    sed -n '2,12p' "$0"; exit 1 ;;
 esac

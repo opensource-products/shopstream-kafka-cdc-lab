@@ -97,6 +97,21 @@ class AppConfigTest {
     }
 
     @Test
+    void requireShopNeedsUrlAndCredentials() {
+        AppConfig ok = AppConfig.fromEnv(env("SHOP_JDBC_URL", "jdbc:mysql://mysql:3306/shop",
+                "SINK_USER", "shopapp", "SINK_PASSWORD", "pw"));
+        assertEquals(ok, ok.requireShop());
+        assertTrue(ok.toString().contains("shopJdbcUrl=jdbc:mysql://mysql:3306/shop"));
+        assertThrows(IllegalArgumentException.class, () -> AppConfig.fromEnv(
+                env("SINK_USER", "shopapp", "SINK_PASSWORD", "pw")).requireShop());
+        assertThrows(IllegalArgumentException.class, () -> AppConfig.fromEnv(
+                env("SHOP_JDBC_URL", "jdbc:mysql://x", "SINK_PASSWORD", "pw")).requireShop());
+        assertThrows(IllegalArgumentException.class, () -> AppConfig.fromEnv(
+                env("SHOP_JDBC_URL", "jdbc:mysql://x", "SINK_USER", "shopapp")).requireShop());
+        assertThrows(IllegalArgumentException.class, () -> AppConfig.fromEnv(env("SHOP_JDBC_URL", "oracle:x")));
+    }
+
+    @Test
     void otherValidation() {
         assertThrows(IllegalArgumentException.class, () -> AppConfig.fromEnv(env("KAFKA_BOOTSTRAP_SERVERS", "nohostport")));
         assertThrows(IllegalArgumentException.class, () -> AppConfig.fromEnv(env("SINK_JDBC_URL", "jdbc:postgresql://x")));

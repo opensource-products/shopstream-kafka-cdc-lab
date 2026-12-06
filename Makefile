@@ -1,6 +1,6 @@
 # ShopStream lab. Every target runs from the project root.
 
-.PHONY: help env check up ready ps logs down clean topics clickstream-topic app-build connector connector-status db-insert db-update db-delete cdc-topics notifications-topic sink-show sink-reset batch-topic invoice-batch handoff lint test mutation e2e lab-reset dlq-topic dlq-list capstone kafka-users kafka-acls avro-connector schemas cluster-up cluster-status cluster-down cluster-clean cluster-test
+.PHONY: help env check up ready ps logs down clean topics clickstream-topic app-build connector connector-status db-insert db-update db-delete cdc-topics notifications-topic sink-show sink-reset batch-topic invoice-batch handoff lint test mutation e2e lab-reset dlq-topic dlq-list capstone kafka-users kafka-acls avro-connector schemas cluster-up cluster-status cluster-down cluster-clean cluster-test outbox-connector
 
 help:            ## List targets
 	@grep -E '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -116,6 +116,11 @@ avro-connector:  ## Register the Avro/schema-registry Debezium connector (topics
 
 schemas:         ## List registered schemas (artifacts) and their latest versions
 	@scripts/registry.sh list
+
+# --- M14: transactional outbox ---------------------------------------------------------
+outbox-connector: ## Create shop.outbox_events if missing and register the outbox event-router connector
+	@scripts/outbox-setup.sh
+	@CONNECTOR=outbox scripts/connector.sh register
 
 # --- M13: 3-node cluster (separate compose project "shopstream-cluster") ----------
 cluster-up:      ## Start the 3-node KRaft cluster (RF 3, min.insync.replicas 2)

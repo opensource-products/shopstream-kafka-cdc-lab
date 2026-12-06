@@ -1,0 +1,37 @@
+{
+  "connector.class": "io.debezium.connector.mysql.MySqlConnector",
+  "tasks.max": "1",
+
+  "database.hostname": "mysql",
+  "database.port": "3306",
+  "database.user": "${env:MYSQL_DEBEZIUM_USER}",
+  "database.password": "${env:MYSQL_DEBEZIUM_PASSWORD}",
+  "database.server.id": "184057",
+
+  "topic.prefix": "shop.outbox",
+  "database.include.list": "shop",
+  "table.include.list": "shop.outbox_events",
+  "snapshot.mode": "no_data",
+  "tombstones.on.delete": "false",
+  "include.schema.changes": "false",
+
+  "schema.history.internal.kafka.bootstrap.servers": "kafka:29092",
+  "schema.history.internal.kafka.topic": "shop.outbox.schema-history",
+
+  "transforms": "outbox",
+  "transforms.outbox.type": "io.debezium.transforms.outbox.EventRouter",
+  "transforms.outbox.table.field.event.id": "id",
+  "transforms.outbox.table.field.event.key": "aggregate_id",
+  "transforms.outbox.table.field.event.payload": "payload",
+  "transforms.outbox.route.by.field": "aggregate_type",
+  "transforms.outbox.route.topic.replacement": "shop.events.${routedByValue}",
+  "transforms.outbox.table.fields.additional.placement": "type:header:eventType",
+
+  "key.converter": "org.apache.kafka.connect.storage.StringConverter",
+  "value.converter": "org.apache.kafka.connect.storage.StringConverter",
+
+  "topic.creation.default.replication.factor": "1",
+  "topic.creation.default.partitions": "3",
+  "topic.creation.default.cleanup.policy": "delete",
+  "topic.creation.default.retention.ms": "604800000"
+}

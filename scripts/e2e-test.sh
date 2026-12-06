@@ -168,6 +168,25 @@ out=$(curl -s -X POST -H 'Content-Type: application/json' \
   -d "{\"content\":{\"content\":$bad,\"contentType\":\"application/json\"}}")
 contains "registry rejects an incompatible change (long -> string)" "$out" "Incompatible artifact"
 
+step "13. transactional outbox vs dual write (M14)"
+scripts/outbox-setup.sh >/dev/null
+CONNECTOR=outbox scripts/connector.sh register | tail -1
+out=$(app place-order --customer 3 --amount 42.00)
+contains "outbox: order + event in one transaction" "$out" "committed in ONE transaction"
+oid=$(grep -oE 'order [0-9]+ PLACED' <<<"$out" | awk '{print $2}')
+out=$(app ship-order --order "$oid")
+contains "outbox: ship + event in one transaction" "$out" "SHIPPED: status + ORDER_SHIPPED"
+expect "router published both events" "$(wait_count shop.events.order 2)" 2
+out=$(app events-print)
+contains "event carries the eventType header" "$out" "eventType=ORDER_SHIPPED"
+expect "outbox rows deleted in the same transaction" "$(docker exec -i -e MYSQL_PWD="$MYSQL_APP_PASSWORD" shop-mysql mysql -u"$MYSQL_APP_USER" -N -B shop -e 'SELECT COUNT(*) FROM outbox_events')" 0
+app place-order --amount 10.00 --crash before-commit >/dev/null 2>&1
+app outbox-check >/dev/null 2>&1; expect "outbox crash before commit: still consistent (exit)" "$?" 0
+app place-order --amount 30.00 --mode dual-write --crash after-db-commit >/dev/null 2>&1
+out=$(app outbox-check); rc=$?
+expect "dual write crash after DB commit: inconsistent (exit)" "$rc" 1
+contains "dual write left an order nobody heard about" "$out" "RESULT: INCONSISTENT"
+
 step "cleanup"
 if [ "${E2E_KEEP:-}" = 1 ]; then
   echo "E2E_KEEP=1: leaving state for inspection"
