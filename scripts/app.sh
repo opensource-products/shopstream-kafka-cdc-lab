@@ -14,7 +14,8 @@ set -a
 [ -f .env ] && . ./.env
 set +a
 MAVEN_IMAGE=${MAVEN_IMAGE:-maven:3.9.16-eclipse-temurin-21}
-NETWORK="${COMPOSE_PROJECT_NAME:-shopstream}_default"
+# APP_NETWORK / APP_BOOTSTRAP let scripts/cluster.sh run the app against the M13 3-node cluster.
+NETWORK="${APP_NETWORK:-${COMPOSE_PROJECT_NAME:-shopstream}_default}"
 JAR=app/target/shopstream-app.jar
 
 [ $# -ge 1 ] || { sed -n '2,4p' "$0"; exit 1; }
@@ -37,7 +38,7 @@ export SINK_JDBC_URL="jdbc:mysql://mysql:3306/sink" SINK_USER="${MYSQL_APP_USER:
 # M11: KAFKA_USER=projector scripts/app.sh ...  connects to the SECURE listener (kafka:29094) as that SCRAM user.
 # Password: KAFKA_PASSWORD, else the lab's DEMO-ONLY default "demo-<user>-pw" (see scripts/kafka-security.sh).
 # Passed by env name (-e VAR), so it never appears in `ps` output.
-export KAFKA_BOOTSTRAP_SERVERS=kafka:29092 KAFKA_SASL_USERNAME="" KAFKA_SASL_PASSWORD=""
+export KAFKA_BOOTSTRAP_SERVERS="${APP_BOOTSTRAP:-kafka:29092}" KAFKA_SASL_USERNAME="" KAFKA_SASL_PASSWORD=""
 if [ -n "${KAFKA_USER:-}" ]; then
   export KAFKA_BOOTSTRAP_SERVERS=kafka:29094 KAFKA_SASL_USERNAME="$KAFKA_USER"
   export KAFKA_SASL_PASSWORD="${KAFKA_PASSWORD:-demo-$KAFKA_USER-pw}"

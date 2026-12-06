@@ -1,6 +1,6 @@
 # ShopStream lab. Every target runs from the project root.
 
-.PHONY: help env check up ready ps logs down clean topics clickstream-topic app-build connector connector-status db-insert db-update db-delete cdc-topics notifications-topic sink-show sink-reset batch-topic invoice-batch handoff lint test mutation e2e lab-reset dlq-topic dlq-list capstone kafka-users kafka-acls avro-connector schemas
+.PHONY: help env check up ready ps logs down clean topics clickstream-topic app-build connector connector-status db-insert db-update db-delete cdc-topics notifications-topic sink-show sink-reset batch-topic invoice-batch handoff lint test mutation e2e lab-reset dlq-topic dlq-list capstone kafka-users kafka-acls avro-connector schemas cluster-up cluster-status cluster-down cluster-clean cluster-test
 
 help:            ## List targets
 	@grep -E '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -116,6 +116,22 @@ avro-connector:  ## Register the Avro/schema-registry Debezium connector (topics
 
 schemas:         ## List registered schemas (artifacts) and their latest versions
 	@scripts/registry.sh list
+
+# --- M13: 3-node cluster (separate compose project "shopstream-cluster") ----------
+cluster-up:      ## Start the 3-node KRaft cluster (RF 3, min.insync.replicas 2)
+	scripts/cluster.sh up
+
+cluster-status:  ## Controller quorum + node states
+	@scripts/cluster.sh status
+
+cluster-down:    ## Stop the cluster, keep its data
+	scripts/cluster.sh down
+
+cluster-clean:   ## Stop the cluster and DELETE its volumes (the main lab is not touched)
+	scripts/cluster.sh clean
+
+cluster-test:    ## Cluster integration test: failover, min.insync.replicas, controller quorum (wipes the cluster)
+	scripts/cluster-test.sh
 
 # --- Quality: the same checks CI runs (.github/workflows/ci.yml) -------------
 MVN = docker run --rm -v "$(CURDIR)/app":/src -v shopstream-m2:/root/.m2 -w /src $${MAVEN_IMAGE:-maven:3.9.16-eclipse-temurin-21} mvn -B -q

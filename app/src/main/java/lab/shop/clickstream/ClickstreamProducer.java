@@ -41,6 +41,7 @@ public final class ClickstreamProducer implements Command {
     private final int customers;
     private final boolean keyed;
     private final int delayMs;
+    private final String acks;
 
     public ClickstreamProducer(AppConfig config, Args args) {
         this.config = config;
@@ -49,6 +50,11 @@ public final class ClickstreamProducer implements Command {
         this.customers = args.integer("customers", 5);
         this.keyed = !args.flag("no-key");
         this.delayMs = args.integer("delay-ms", 0);
+        // M13: "all" (default) = wait for min.insync.replicas copies; "1" = leader only; "0" = fire and forget.
+        this.acks = args.str("acks", "all");
+        if (!acks.equals("all") && !acks.equals("1") && !acks.equals("0")) {
+            throw new IllegalArgumentException("--acks must be all, 1 or 0");
+        }
     }
 
     @Override
@@ -59,12 +65,14 @@ public final class ClickstreamProducer implements Command {
         // Serializers turn our Java objects into the bytes Kafka stores. Kafka never parses them.
         p.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
         p.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
-        // acks=all: the leader waits for all in-sync replicas before confirming. (Here ISR = 1 broker.)
-        p.put(ProducerConfig.ACKS_CONFIG, "all");
+        // acks=all: the leader confirms only once every IN-SYNC replica has the record, and refuses the write if
+        // fewer than min.insync.replicas are in sync. Main lab: ISR = 1 broker. M13 cluster: 3 replicas, min 2.
+        p.put(ProducerConfig.ACKS_CONFIG, acks);
         // Idempotence: the broker de-duplicates the producer's own retries (producer id + sequence),
         // so a network retry can't write the same record twice or reorder a partition.
         // (Default since Kafka 3.0; set explicitly so you see it.)
-        p.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true);
+        // Idempotence requires acks=all; with --acks 1/0 it must be off (the client would reject the combination).
+        p.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, acks.equals("all"));
         // Wait up to 10 ms to fill a batch: fewer, larger requests. A latency/throughput trade-off.
         p.put(ProducerConfig.LINGER_MS_CONFIG, 10);
         // Upper bound on send + retries before the callback reports failure. Kafka requires
@@ -76,8 +84,8 @@ public final class ClickstreamProducer implements Command {
         AtomicInteger failures = new AtomicInteger();
         Random rnd = new Random();
 
-        log.info("Producing {} events to {} ({}), bootstrap={}",
-                count, topic, keyed ? "keyed by customer" : "NO KEY", config.bootstrapServers());
+        log.info("Producing {} events to {} ({}), acks={}, bootstrap={}",
+                count, topic, keyed ? "keyed by customer" : "NO KEY", acks, config.bootstrapServers());
 
         // try-with-resources: close() flushes pending batches and releases connections.
         try (KafkaProducer<String, String> producer = new KafkaProducer<>(p)) {
