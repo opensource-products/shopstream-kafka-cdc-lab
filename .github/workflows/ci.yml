@@ -25,7 +25,13 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  MAVEN_ARGS: -B -ntp -f app/pom.xml
+  # Maven Central rate-limits busy CI IP ranges (HTTP 429). Retry 429/503 up to 5 times, 10 s apart,
+  # instead of failing the job on a download hiccup (seen on PR #7: the PIT plugin download got a 429).
+  MAVEN_ARGS: >-
+    -B -ntp -f app/pom.xml
+    -Daether.connector.http.retryHandler.count=5
+    -Daether.connector.http.retryHandler.interval=10000
+    -Daether.connector.http.retryHandler.serviceUnavailable=429,503
 
 jobs:
   lint:
