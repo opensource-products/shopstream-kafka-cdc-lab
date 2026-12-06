@@ -1,9 +1,9 @@
 # ShopStream lab. Every target runs from the project root.
 
-.PHONY: help env check up ready ps logs down clean topics clickstream-topic app-build connector connector-status db-insert db-update db-delete cdc-topics notifications-topic sink-show sink-reset batch-topic invoice-batch handoff lint test mutation e2e lab-reset dlq-topic dlq-list
+.PHONY: help env check up ready ps logs down clean topics clickstream-topic app-build connector connector-status db-insert db-update db-delete cdc-topics notifications-topic sink-show sink-reset batch-topic invoice-batch handoff lint test mutation e2e lab-reset dlq-topic dlq-list capstone
 
 help:            ## List targets
-	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
 
 env:             ## Create .env from .env.example (won't overwrite)
 	@[ -f .env ] && echo ".env already exists" || (cp .env.example .env && echo "created .env")
@@ -98,6 +98,10 @@ dlq-topic:       ## Create shop.dlq (3 partitions, 14-day retention) if missing
 
 dlq-list:        ## List dead letters (source record + reason); make dlq-list G=projector to filter
 	@scripts/app.sh dlq-list $(if $(G),--group $(G),)
+
+# --- M10: capstone -------------------------------------------------------------
+capstone:        ## Follow one order (insert/update/delete) through every hop and print the evidence
+	scripts/capstone-demo.sh
 
 # --- Quality: the same checks CI runs (.github/workflows/ci.yml) -------------
 MVN = docker run --rm -v "$(CURDIR)/app":/src -v shopstream-m2:/root/.m2 -w /src $${MAVEN_IMAGE:-maven:3.9.16-eclipse-temurin-21} mvn -B -q
