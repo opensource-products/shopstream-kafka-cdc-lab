@@ -149,6 +149,25 @@ out=$(KAFKA_USER=projector scripts/kafka.sh console-consumer --topic shop.app.cl
 contains "projector may not read clickstream" "$out" "Not authorized"
 scripts/kafka-security.sh revoke projector >/dev/null
 
+step "12. schema registry: Avro CDC, registered schemas, compatibility (M12)"
+CONNECTOR=avro scripts/connector.sh register | tail -1
+expect "Avro orders topic has the current orders" "$(wait_count shop.avro.shop.orders 6)" 6
+reg=http://localhost:8081/apis/registry/v3
+expect "orders value schema registered" \
+  "$(curl -fs "$reg/groups/default/artifacts/shop.avro.shop.orders-value/versions" | jq -r '.versions | length')" 1
+out=$(app avro-print --compare shop.cdc.shop.orders)
+contains "Java consumer decodes Avro via the registry" "$out" 'op=r'
+avro=$(grep -oE '^[0-9]+ records, average value size [0-9]+' <<<"$out" | awk '{print $NF}')
+json=$(grep -oE 'compare: .* average value size [0-9]+' <<<"$out" | awk '{print $NF}')
+expect "Avro records are smaller than JSON-with-schema" "$([ "${avro:-0}" -gt 0 ] && [ "${avro:-0}" -lt "${json:-0}" ] && echo yes)" yes
+scripts/registry.sh rule-global BACKWARD >/dev/null
+v1=$(curl -fs "$reg/groups/default/artifacts/shop.avro.shop.orders.Value/versions/1/content")
+bad=$(jq -c '(.fields[] | select(.name == "customer_id") | .type) = "string"' <<<"$v1" | jq -Rs .)
+out=$(curl -s -X POST -H 'Content-Type: application/json' \
+  "$reg/groups/default/artifacts/shop.avro.shop.orders.Value/versions?dryRun=true" \
+  -d "{\"content\":{\"content\":$bad,\"contentType\":\"application/json\"}}")
+contains "registry rejects an incompatible change (long -> string)" "$out" "Incompatible artifact"
+
 step "cleanup"
 if [ "${E2E_KEEP:-}" = 1 ]; then
   echo "E2E_KEEP=1: leaving state for inspection"

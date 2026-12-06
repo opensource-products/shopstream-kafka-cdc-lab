@@ -48,6 +48,9 @@ wait_for "Connect REST + MySQL plugin loaded" \
 wait_for "Connect internal topics exist" \
   docker exec shop-kafka sh -c '/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --list 2>/dev/null | grep -c "^_connect_" | grep -qx 3 && echo "_connect_configs/_offsets/_statuses"'
 
+wait_for "Schema registry ready (M12)" \
+  sh -c 'curl -fs http://localhost:8081/apis/registry/v3/system/info | grep -o "\"version\":\"[^\"]*\""'
+
 # /actuator/health only says the UI process is alive (it stays UP while Kafka is down).
 # /api/clusters is the UI's LAST POLLED view of the cluster: measured here, it kept
 # saying ONLINE for ~90 s after Kafka stopped. Fine for startup; not a live probe.

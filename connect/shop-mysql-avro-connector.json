@@ -1,0 +1,36 @@
+{
+  "connector.class": "io.debezium.connector.mysql.MySqlConnector",
+  "tasks.max": "1",
+
+  "database.hostname": "mysql",
+  "database.port": "3306",
+  "database.user": "${env:MYSQL_DEBEZIUM_USER}",
+  "database.password": "${env:MYSQL_DEBEZIUM_PASSWORD}",
+  "database.server.id": "184056",
+
+  "topic.prefix": "shop.avro",
+  "database.include.list": "shop",
+  "table.include.list": "shop.customers,shop.orders",
+  "column.exclude.list": "shop.customers.password_hash",
+
+  "snapshot.mode": "initial",
+  "decimal.handling.mode": "string",
+  "tombstones.on.delete": "true",
+  "include.schema.changes": "false",
+
+  "schema.history.internal.kafka.bootstrap.servers": "kafka:29092",
+  "schema.history.internal.kafka.topic": "shop.avro.schema-history",
+
+  "key.converter": "io.apicurio.registry.utils.converter.AvroConverter",
+  "key.converter.apicurio.registry.url": "http://registry:8080/apis/registry/v3",
+  "key.converter.apicurio.registry.auto-register": "true",
+  "key.converter.apicurio.registry.find-latest": "true",
+  "value.converter": "io.apicurio.registry.utils.converter.AvroConverter",
+  "value.converter.apicurio.registry.url": "http://registry:8080/apis/registry/v3",
+  "value.converter.apicurio.registry.auto-register": "true",
+  "value.converter.apicurio.registry.find-latest": "true",
+
+  "topic.creation.default.replication.factor": "1",
+  "topic.creation.default.partitions": "3",
+  "topic.creation.default.cleanup.policy": "compact"
+}

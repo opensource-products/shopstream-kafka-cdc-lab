@@ -111,6 +111,32 @@ services:
       retries: 60
       start_period: 20s
 
+  # M12: schema registry. Stores the Avro schemas of the shop.avro.* topics and enforces compatibility
+  # rules when a producer (Debezium) registers a new version. Apache 2.0, fully local.
+  registry:
+    image: quay.io/apicurio/apicurio-registry:3.3.4
+    container_name: shop-registry
+    hostname: registry
+    ports:
+      - "8081:8080"            # REST API + UI: http://localhost:8081/apis/registry/v3
+    depends_on:
+      kafka: { condition: service_healthy }
+    environment:
+      # Store schemas IN KAFKA (topic kafkasql-journal on our persistent volume), not in memory: if the
+      # registry forgot schemas on restart, records that reference old schema ids could not be decoded.
+      APICURIO_STORAGE_KIND: kafkasql
+      APICURIO_KAFKASQL_BOOTSTRAP_SERVERS: kafka:29092
+      APICURIO_REST_DELETION_ARTIFACT_ENABLED: "true"      # lets scripts/lab-reset.sh clean up
+      APICURIO_REST_DELETION_ARTIFACT_VERSION_ENABLED: "true"
+      JAVA_OPTS_APPEND: "-Xms128m -Xmx512m"
+    healthcheck:
+      # Ready = storage loaded from Kafka (Quarkus health checks; served on the management port 9000).
+      test: ["CMD-SHELL", "curl -fs http://localhost:9000/health/ready | grep -q UP"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+
   connect:
     image: quay.io/debezium/connect:3.6.4.Final
     container_name: shop-connect
@@ -120,8 +146,12 @@ services:
     depends_on:
       kafka: { condition: service_healthy }
       mysql: { condition: service_healthy }
+      registry: { condition: service_healthy }
     environment:
       BOOTSTRAP_SERVERS: kafka:29092
+      # M12: put the bundled Apicurio Avro converters on the plugin path. The worker DEFAULT stays JSON
+      # (so shop-mysql is unchanged); only the shop-mysql-avro connector overrides its converters.
+      ENABLE_APICURIO_CONVERTERS: "true"
       GROUP_ID: shop-connect                   # Connect workers sharing this id form one cluster
       # Connect stores its own state in Kafka topics (compacted, RF 1 here):
       CONFIG_STORAGE_TOPIC: _connect_configs   # connector configs

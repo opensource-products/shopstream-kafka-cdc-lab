@@ -14,8 +14,14 @@ echo "== stopping app containers"
 # (xargs instead of mapfile: macOS ships bash 3.2, which has no mapfile)
 docker ps -q --filter ancestor="${MAVEN_IMAGE:-maven:3.9.16-eclipse-temurin-21}" | xargs -r docker stop -t 10 >/dev/null
 
-echo "== connector + CDC topics"
+echo "== connectors + CDC topics"
 scripts/connector.sh reset
+CONNECTOR=avro scripts/connector.sh reset
+
+echo "== schema registry (M12): shop.avro.* schemas and compatibility rules"
+if curl -fs http://localhost:8081/apis/registry/v3/system/info >/dev/null 2>&1; then
+  scripts/registry.sh reset
+fi
 
 echo "== app topics and consumer groups"
 for t in shop.app.notifications shop.app.batch-completed shop.dlq; do
