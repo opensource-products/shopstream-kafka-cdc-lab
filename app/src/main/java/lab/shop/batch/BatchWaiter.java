@@ -106,7 +106,7 @@ public final class BatchWaiter implements Command {
     /** Scan batch_runs CDC from the beginning; keep the latest row for our batch until it's terminal. */
     private JsonNode waitForSourceSignal(Instant deadline) throws InterruptedException {
         Properties p = new Properties();
-        p.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, config.bootstrapServers());
+        p.putAll(config.kafkaClientProperties());
         // No group.id: a read-only scan with assign(). It commits nothing and leaves no group behind.
         p.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());
         p.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());
@@ -172,7 +172,7 @@ public final class BatchWaiter implements Command {
 
     private void publish(BatchCompleted done) throws Exception {
         Properties p = new Properties();
-        p.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, config.bootstrapServers());
+        p.putAll(config.kafkaClientProperties());
         p.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
         p.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
         p.put(ProducerConfig.ACKS_CONFIG, "all");

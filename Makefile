@@ -1,6 +1,6 @@
 # ShopStream lab. Every target runs from the project root.
 
-.PHONY: help env check up ready ps logs down clean topics clickstream-topic app-build connector connector-status db-insert db-update db-delete cdc-topics notifications-topic sink-show sink-reset batch-topic invoice-batch handoff lint test mutation e2e lab-reset dlq-topic dlq-list capstone
+.PHONY: help env check up ready ps logs down clean topics clickstream-topic app-build connector connector-status db-insert db-update db-delete cdc-topics notifications-topic sink-show sink-reset batch-topic invoice-batch handoff lint test mutation e2e lab-reset dlq-topic dlq-list capstone kafka-users kafka-acls
 
 help:            ## List targets
 	@grep -E '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -102,6 +102,13 @@ dlq-list:        ## List dead letters (source record + reason); make dlq-list G=
 # --- M10: capstone -------------------------------------------------------------
 capstone:        ## Follow one order (insert/update/delete) through every hop and print the evidence
 	scripts/capstone-demo.sh
+
+# --- M11: security (SASL/SCRAM + ACLs on the SECURE listener kafka:29094) -------
+kafka-users:     ## Create the lab's SCRAM users (admin, projector, notifier, reader); DEMO passwords
+	scripts/kafka-security.sh users
+
+kafka-acls:      ## List all ACLs
+	scripts/kafka-security.sh acls
 
 # --- Quality: the same checks CI runs (.github/workflows/ci.yml) -------------
 MVN = docker run --rm -v "$(CURDIR)/app":/src -v shopstream-m2:/root/.m2 -w /src $${MAVEN_IMAGE:-maven:3.9.16-eclipse-temurin-21} mvn -B -q

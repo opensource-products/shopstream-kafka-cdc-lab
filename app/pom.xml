@@ -127,6 +127,7 @@
             <param>lab.shop.notify.NotificationService</param>
             <param>lab.shop.config.Args</param>
             <param>lab.shop.kafka.Failures</param>
+            <param>lab.shop.config.AppConfig</param>
           </targetClasses>
           <targetTests>
             <param>lab.shop.*Test</param>

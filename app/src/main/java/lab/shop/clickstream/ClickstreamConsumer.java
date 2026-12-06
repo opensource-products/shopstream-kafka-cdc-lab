@@ -111,7 +111,7 @@ public final class ClickstreamConsumer implements Command {
     @Override
     public int run() throws Exception {
         Properties p = new Properties();
-        p.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, config.bootstrapServers());
+        p.putAll(config.kafkaClientProperties());
         // Consumers with the same group.id share the topic's partitions and one set of committed offsets.
         p.put(ConsumerConfig.GROUP_ID_CONFIG, group);
         p.put(ConsumerConfig.CLIENT_ID_CONFIG, group + "-" + Instance.name());

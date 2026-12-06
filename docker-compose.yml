@@ -33,10 +33,26 @@ services:
       # INTERNAL kafka:29092  used by other containers (Connect, Kafka UI, the Java app container)
       # EXTERNAL localhost:9092  used from your Mac
       # CONTROLLER kafka:9093  KRaft controller traffic only
-      KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,EXTERNAL://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
-      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      # SECURE   kafka:29094  M11: clients must AUTHENTICATE (SASL/SCRAM) and are AUTHORIZED by ACLs
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,EXTERNAL://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093,SECURE://0.0.0.0:29094
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092,SECURE://kafka:29094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,SECURE:SASL_PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+
+      # --- M11 security: SCRAM authentication + ACL authorization ------------------------------------
+      # SASL_PLAINTEXT = passwords are verified (SCRAM never sends them), but traffic is NOT encrypted.
+      # Production uses SASL_SSL (TLS). Users live in the KRaft metadata (scripts/kafka-security.sh).
+      KAFKA_SASL_ENABLED_MECHANISMS: SCRAM-SHA-512
+      # Env -> property: "." -> "_", "-" -> "___"  =>  listener.name.secure.scram-sha-512.sasl.jaas.config
+      KAFKA_LISTENER_NAME_SECURE_SCRAM___SHA___512_SASL_JAAS_CONFIG: "org.apache.kafka.common.security.scram.ScramLoginModule required;"
+      # Every request is checked against ACLs; no matching ACL = DENIED.
+      KAFKA_AUTHORIZER_CLASS_NAME: org.apache.kafka.metadata.authorizer.StandardAuthorizer
+      KAFKA_ALLOW_EVERYONE_IF_NO_ACL_FOUND: "false"
+      # LAB TRADE-OFF, stated plainly: the PLAINTEXT listeners (INTERNAL, EXTERNAL, CONTROLLER) carry no
+      # identity, so their clients are User:ANONYMOUS. Making ANONYMOUS a super user keeps milestones 1-10
+      # (Connect, Kafka UI, the CLI, CI) working unchanged: those listeners act as a "trusted network".
+      # Production: no anonymous listener at all; every client authenticates and gets only its own ACLs.
+      KAFKA_SUPER_USERS: "User:ANONYMOUS;User:admin"
 
       # --- One-broker realities: every internal topic must use replication factor 1 ---
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1            # __consumer_offsets
