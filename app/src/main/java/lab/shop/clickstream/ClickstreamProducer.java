@@ -54,7 +54,7 @@ public final class ClickstreamProducer implements Command {
     @Override
     public int run() throws Exception {
         Properties p = new Properties();
-        p.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, config.bootstrapServers());
+        p.putAll(config.kafkaClientProperties());
         p.put(ProducerConfig.CLIENT_ID_CONFIG, "clickstream-producer");
         // Serializers turn our Java objects into the bytes Kafka stores. Kafka never parses them.
         p.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());

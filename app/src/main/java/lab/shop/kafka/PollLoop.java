@@ -96,7 +96,7 @@ public final class PollLoop {
 
     public int run(Handler handler) {
         Properties p = new Properties();
-        p.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, config.bootstrapServers());
+        p.putAll(config.kafkaClientProperties());
         p.put(ConsumerConfig.GROUP_ID_CONFIG, group);
         p.put(ConsumerConfig.CLIENT_ID_CONFIG, group + "-" + Instance.name());
         p.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());
@@ -148,8 +148,8 @@ public final class PollLoop {
             } else {
                 consumer.subscribe(topics, listener);
             }
-            log.info("[{}] subscribed to {} (from={}, commit={}, retryBudget={}s)",
-                    group, pattern != null ? pattern : topics, from, commit, retryBudgetSec);
+            log.info("[{}] subscribed to {} as {} (from={}, commit={}, retryBudget={}s)",
+                    group, pattern != null ? pattern : topics, config.kafkaPrincipal(), from, commit, retryBudgetSec);
             while (true) {
                 ConsumerRecords<String, String> records = consumer.poll(Duration.ofMillis(500));
                 if (lastActivity == 0 && !consumer.assignment().isEmpty()) {

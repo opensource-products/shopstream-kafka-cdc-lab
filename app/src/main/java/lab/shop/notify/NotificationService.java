@@ -71,7 +71,7 @@ public final class NotificationService implements Command, PollLoop.Handler {
     @Override
     public int run() {
         Properties p = new Properties();
-        p.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, config.bootstrapServers());
+        p.putAll(config.kafkaClientProperties());
         p.put(ProducerConfig.CLIENT_ID_CONFIG, group + "-producer");
         p.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
         p.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());

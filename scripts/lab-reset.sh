@@ -6,7 +6,7 @@
 #   - empty the sink database
 #   - restore the shop database to the seed rows (undo db-insert/update/delete and batch runs)
 # The next `make connector` takes a fresh snapshot of the seed data.
-# Keeps shop.app.clickstream (your M3/M4 data).
+# Keeps shop.app.clickstream (your M3/M4 data) and the M11 Kafka users/ACLs (scripts/kafka-security.sh).
 set -euo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
@@ -39,8 +39,13 @@ DELETE FROM orders      WHERE id >= 1005;
 DELETE FROM customers   WHERE id >= 6;
 INSERT IGNORE INTO customers (id, email, full_name, phone, password_hash, marketing_opt_in)
   VALUES (5, 'elena@example.com', 'Elena Rossi', NULL, 'demo-hash-5', TRUE);
-UPDATE products SET price = 89.99 WHERE id = 1;
-UPDATE products SET stock = 15    WHERE id = 3;
+-- Restore seed VALUES too, not just seed rows (experiments update existing orders and stock).
+UPDATE orders SET status = ELT(FIELD(id, 1001, 1002, 1003, 1004), 'PAID', 'PLACED', 'SHIPPED', 'DELIVERED'),
+                  total_amount = ELT(FIELD(id, 1001, 1002, 1003, 1004), 119.49, 249.00, 168.95, 29.50)
+  WHERE id IN (1001, 1002, 1003, 1004);
+UPDATE products SET price = ELT(id, 89.99, 29.50, 249.00, 39.95, 129.00, 9.99),
+                    stock = ELT(id, 50, 120, 15, 80, 30, 0) WHERE id BETWEEN 1 AND 6;
+UPDATE customers SET phone = ELT(id, '+15550000001', NULL, '+15550000003', '+15550000004', NULL) WHERE id BETWEEN 1 AND 5;
 SELECT (SELECT COUNT(*) FROM customers) AS customers, (SELECT COUNT(*) FROM orders) AS orders,
        (SELECT COUNT(*) FROM order_items) AS items, (SELECT COUNT(*) FROM invoices) AS invoices;"
 echo "== lab reset done (next: make connector)"

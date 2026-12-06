@@ -130,6 +130,25 @@ app project --replay-dlq >/dev/null; expect "replay of an unfixable record exit 
 out=$(app project --replay-dlq --skip-poison)
 contains "replay --skip-poison moves past it" "$out" "skippedPoison=1"
 
+step "11. security: SASL/SCRAM authentication + least-privilege ACLs (M11)"
+scripts/kafka-security.sh users >/dev/null
+scripts/kafka-security.sh revoke projector >/dev/null 2>&1 || true
+KAFKA_USER=projector KAFKA_PASSWORD=wrong-pw scripts/app.sh project --idle-exit-ms 3000 >/dev/null 2>&1
+expect "wrong password is rejected (exit code)" "$?" 1
+out=$(KAFKA_USER=projector scripts/app.sh project --idle-exit-ms 3000 2>&1)
+contains "authenticated but no ACLs: denied" "$out" "TopicAuthorizationException"
+scripts/kafka-security.sh grant projector >/dev/null
+scripts/db.sh -e "UPDATE orders SET status='DELIVERED' WHERE id=1002" >/dev/null
+expect "orders topic has the new update" "$(wait_count shop.cdc.shop.orders 11)" 11
+out=$(KAFKA_USER=projector scripts/app.sh project --idle-exit-ms 3000 2>&1)
+contains "with ACLs: runs as User:projector" "$out" "as User:projector (SASL/SCRAM)"
+contains "with ACLs: applies the change" "$out" "order 1002 PLACED->DELIVERED"
+out=$(KAFKA_USER=projector scripts/kafka.sh topics --list 2>&1 | tr '\n' ' ')
+expect "projector sees only its topics" "$out" "shop.cdc.shop.customers shop.cdc.shop.invoices shop.cdc.shop.orders shop.dlq "
+out=$(KAFKA_USER=projector scripts/kafka.sh console-consumer --topic shop.app.clickstream --group projector --max-messages 1 --timeout-ms 8000 2>&1)
+contains "projector may not read clickstream" "$out" "Not authorized"
+scripts/kafka-security.sh revoke projector >/dev/null
+
 step "cleanup"
 if [ "${E2E_KEEP:-}" = 1 ]; then
   echo "E2E_KEEP=1: leaving state for inspection"

@@ -38,7 +38,7 @@ public final class DlqReplayer {
 
     public static int run(AppConfig config, String group, PollLoop.Handler handler, boolean skipPoison) {
         Properties p = new Properties();
-        p.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, config.bootstrapServers());
+        p.putAll(config.kafkaClientProperties());
         p.put(ConsumerConfig.GROUP_ID_CONFIG, group + "-dlq-replay");
         p.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());
         p.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());

@@ -34,9 +34,17 @@ name=(); [ -n "${INSTANCE:-}" ] && name=(--name "shop-app-$INSTANCE" -e INSTANCE
 # Sink DB (M6+): demo app user from .env. "-e SINK_PASSWORD" with no "=value" makes Docker copy the
 # value from this script's environment, so the password never appears in `ps` output.
 export SINK_JDBC_URL="jdbc:mysql://mysql:3306/sink" SINK_USER="${MYSQL_APP_USER:-}" SINK_PASSWORD="${MYSQL_APP_PASSWORD:-}"
+# M11: KAFKA_USER=projector scripts/app.sh ...  connects to the SECURE listener (kafka:29094) as that SCRAM user.
+# Password: KAFKA_PASSWORD, else the lab's DEMO-ONLY default "demo-<user>-pw" (see scripts/kafka-security.sh).
+# Passed by env name (-e VAR), so it never appears in `ps` output.
+export KAFKA_BOOTSTRAP_SERVERS=kafka:29092 KAFKA_SASL_USERNAME="" KAFKA_SASL_PASSWORD=""
+if [ -n "${KAFKA_USER:-}" ]; then
+  export KAFKA_BOOTSTRAP_SERVERS=kafka:29094 KAFKA_SASL_USERNAME="$KAFKA_USER"
+  export KAFKA_SASL_PASSWORD="${KAFKA_PASSWORD:-demo-$KAFKA_USER-pw}"
+fi
 # --init: a tiny init process forwards Ctrl-C/SIGTERM to Java so graceful shutdown works.
 exec docker run --rm -i "${tty[@]}" "${name[@]}" --init --network "$NETWORK" \
-  -e KAFKA_BOOTSTRAP_SERVERS=kafka:29092 -e OUT_DIR=/out \
+  -e KAFKA_BOOTSTRAP_SERVERS -e KAFKA_SASL_USERNAME -e KAFKA_SASL_PASSWORD -e OUT_DIR=/out \
   -e SINK_JDBC_URL -e SINK_USER -e SINK_PASSWORD \
   -e KAFKA_LOG_LEVEL="${KAFKA_LOG_LEVEL:-WARN}" \
   -v "$PWD/$JAR":/app.jar:ro -v "$PWD/out":/out \

@@ -13,7 +13,6 @@ import lab.shop.Command;
 import lab.shop.config.AppConfig;
 import lab.shop.config.Args;
 import org.apache.kafka.clients.admin.Admin;
-import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
@@ -58,11 +57,11 @@ public final class ProcessedLogCheck implements Command {
         }
 
         Properties cp = new Properties();
-        cp.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, config.bootstrapServers());
+        cp.putAll(config.kafkaClientProperties());
         cp.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class.getName());
         cp.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class.getName());
         Properties ap = new Properties();
-        ap.put(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, config.bootstrapServers());
+        ap.putAll(config.kafkaClientProperties());
 
         int problems = 0;
         try (KafkaConsumer<byte[], byte[]> c = new KafkaConsumer<>(cp); Admin admin = Admin.create(ap)) {
