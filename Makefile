@@ -1,6 +1,6 @@
 # ShopStream lab. Every target runs from the project root.
 
-.PHONY: help env check up ready ps logs down clean topics clickstream-topic app-build connector connector-status db-insert db-update db-delete cdc-topics notifications-topic sink-show sink-reset batch-topic invoice-batch handoff lint test mutation e2e lab-reset dlq-topic dlq-list capstone kafka-users kafka-acls avro-connector schemas cluster-up cluster-status cluster-down cluster-clean cluster-test outbox-connector
+.PHONY: help env check up ready ps logs down clean topics clickstream-topic app-build connector connector-status db-insert db-update db-delete cdc-topics notifications-topic sink-show sink-reset batch-topic invoice-batch handoff lint test mutation e2e lab-reset dlq-topic dlq-list capstone kafka-users kafka-acls avro-connector schemas cluster-up cluster-status cluster-down cluster-clean cluster-test outbox-connector monitoring-up monitoring-down
 
 help:            ## List targets
 	@grep -E '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -26,7 +26,7 @@ logs:            ## Tail logs (all services, or: make logs s=connect)
 	docker compose logs -f --tail=100 $(s)
 
 down:            ## Stop and remove containers, KEEP volumes (topics, offsets, DB rows)
-	docker compose down
+	docker compose --profile monitoring down
 
 # --- M3: topics ---------------------------------------------------------------
 topics:          ## List topics with partition counts
@@ -117,6 +117,13 @@ avro-connector:  ## Register the Avro/schema-registry Debezium connector (topics
 schemas:         ## List registered schemas (artifacts) and their latest versions
 	@scripts/registry.sh list
 
+# --- M15: lag monitoring (compose profile "monitoring") --------------------------------
+monitoring-up:   ## Start the lag exporter (:9308) and Prometheus (:9090) with alert rules; needs make app-build
+	docker compose --profile monitoring up -d --wait lag-exporter prometheus
+
+monitoring-down: ## Stop the lag exporter and Prometheus
+	docker compose --profile monitoring stop lag-exporter prometheus
+
 # --- M14: transactional outbox ---------------------------------------------------------
 outbox-connector: ## Create shop.outbox_events if missing and register the outbox event-router connector
 	@scripts/outbox-setup.sh
@@ -162,4 +169,4 @@ lab-reset:       ## Back to seed state without wiping volumes (connector, topics
 
 clean:           ## Stop and DELETE volumes: all Kafka data and MySQL data are wiped
 	@read -p "This deletes ALL Kafka topics/offsets and MySQL data. Type 'wipe' to continue: " a; \
-	  [ "$$a" = wipe ] && docker compose down -v --remove-orphans || echo "aborted"
+	  [ "$$a" = wipe ] && docker compose --profile monitoring down -v --remove-orphans || echo "aborted"

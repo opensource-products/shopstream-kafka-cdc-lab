@@ -132,7 +132,7 @@ jobs:
           docker compose logs --no-color --tail=200
       - name: Tear down
         if: always()
-        run: docker compose down -v --remove-orphans
+        run: docker compose --profile monitoring down -v --remove-orphans
 
   cluster:
     needs: [lint, unit]

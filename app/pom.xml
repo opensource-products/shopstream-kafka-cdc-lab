@@ -139,6 +139,7 @@
             <param>lab.shop.config.AppConfig</param>
             <param>lab.shop.avro.AvroPrinter</param>
             <param>lab.shop.outbox.OrderEvents</param>
+            <param>lab.shop.monitor.LagMath</param>
           </targetClasses>
           <targetTests>
             <param>lab.shop.*Test</param>

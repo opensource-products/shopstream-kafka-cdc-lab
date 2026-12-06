@@ -203,6 +203,47 @@ services:
       retries: 40
       start_period: 15s
 
+  # --- M15: monitoring (opt-in: `make monitoring-up` = docker compose --profile monitoring up) --------------
+  lag-exporter:
+    profiles: [monitoring]
+    image: ${MAVEN_IMAGE:-maven:3.9.16-eclipse-temurin-21}
+    container_name: shop-lag-exporter
+    hostname: lag-exporter
+    depends_on:
+      kafka: { condition: service_healthy }
+    # Runs OUR jar (build it first: make app-build). Exposes Prometheus metrics on :9308/metrics.
+    command: ["java", "-jar", "/app.jar", "lag-exporter", "--port", "9308", "--interval-sec", "5"]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      OUT_DIR: /tmp
+    volumes:
+      - ./app/target/shopstream-app.jar:/app.jar:ro
+    ports:
+      - "9308:9308"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9308/metrics | grep -q lag_exporter_last_scrape_success"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.15.1
+    container_name: shop-prometheus
+    depends_on:
+      lag-exporter: { condition: service_healthy }
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports:
+      - "9090:9090"            # http://localhost:9090 (graphs, /alerts)
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9090/-/ready | grep -q Ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
 volumes:
   kafka-data:      # topics, partitions, committed offsets, KRaft metadata
   mysql-data:      # databases + binlog files
