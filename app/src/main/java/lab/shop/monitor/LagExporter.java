@@ -78,6 +78,9 @@ public final class LagExporter implements Command {
         cp.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class.getName());
         cp.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class.getName());
         cp.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 1);
+        // A committed offset below the log start (retention deleted it) must land on the OLDEST surviving record,
+        // not jump to the end (the default "latest"). Group-less and read-only: nothing is ever committed.
+        cp.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
         try (Admin admin = Admin.create(ap); KafkaConsumer<byte[], byte[]> peek = new KafkaConsumer<>(cp)) {
             while (true) {
                 long t0 = System.nanoTime();

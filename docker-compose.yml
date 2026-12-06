@@ -221,7 +221,8 @@ services:
     ports:
       - "9308:9308"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fs http://localhost:9308/metrics | grep -q lag_exporter_last_scrape_success"]
+      # Ready = at least one SUCCESSFUL scrape (the gauge is 1), not merely "the HTTP server answers".
+      test: ["CMD-SHELL", "curl -fs http://localhost:9308/metrics | grep -q '^lag_exporter_last_scrape_success 1$'"]
       interval: 5s
       timeout: 5s
       retries: 30
