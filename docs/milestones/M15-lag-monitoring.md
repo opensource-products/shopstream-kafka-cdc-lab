@@ -26,6 +26,7 @@ So **alert on seconds**, and use messages to see throughput and backlog.
 | Prometheus `v3.15.1` | Scrapes every 5 s, evaluates `monitoring/alerts.yml`. UI at http://localhost:9090 |
 | Alert `ConsumerLagHigh` | `max by (group) (kafka_consumergroup_lag_seconds) > 60` **for 30s** (lab values) |
 | Alert `ConsumerLagNearRetention` | Lag above **half of retention** (3.5 days for the 7-day topics) means data loss is coming (M8 exp. 5) |
+| Metric + alert `ConsumerLagUnknown` | A partition that is behind but whose oldest record couldn't be read (slow fetch, or deleted by retention) gets `kafka_consumergroup_lag_seconds_unknown=1` and **no** seconds sample. Reporting `0` would look like "caught up" and silence `ConsumerLagHigh`. (Found by CodeRabbit on PR #10.) |
 | Alert `LagExporterDown` | **Monitor the monitor**: a dead exporter shows no lag, which looks exactly like "all good" |
 | Compose profile `monitoring` | Opt-in: `make up` and CI's main stack are unchanged. `make monitoring-up` / `make monitoring-down`. `make down` and `make clean` include the profile. |
 
@@ -49,7 +50,7 @@ inactive --(expr true)--> pending --(still true after `for:`)--> firing --(expr 
 app/src/main/java/lab/shop/monitor/LagMath.java       pure: lag in messages/seconds, Prometheus text format
 app/src/main/java/lab/shop/monitor/LagExporter.java   `lag-exporter` command (HTTP /metrics)
 app/src/test/java/lab/shop/monitor/LagMathTest.java   incl. epoch-timestamp and number-format boundaries (from PIT)
-monitoring/prometheus.yml, monitoring/alerts.yml      scrape config + 3 alert rules (checked with promtool)
+monitoring/prometheus.yml, monitoring/alerts.yml      scrape config + 4 alert rules (checked with promtool)
 docker-compose.yml                                    lag-exporter + prometheus under profile "monitoring"
 scripts/e2e-test.sh                                   step 14 (4 assertions); CI teardown includes the profile
 Makefile                                              monitoring-up / monitoring-down; down/clean cover the profile
@@ -69,6 +70,13 @@ Let a group catch up, then stop it while new records keep arriving:
 
 ```bash
 make clickstream-topic
+```
+
+Make sure there's something to consume first. A group with nothing to read
+commits no offsets, and the exporter only sees groups with committed offsets:
+
+```bash
+scripts/app.sh produce-clicks --count 5
 ```
 
 ```bash
@@ -147,6 +155,6 @@ consumer (experiment 3) and watch its lag climb even though the process is
 |---|---|
 | `lag-exporter` exits at once | The jar is missing: run `make app-build` before `make monitoring-up`. |
 | A group isn't in the metrics | It has no committed offsets yet (it never committed), or it doesn't match `--groups`. |
-| `lag_seconds` is 0 while `lag_messages` is > 0 | The oldest unread record was already deleted by retention (unknown timestamp), or the poll timed out. Check `lag_exporter_last_scrape_success`. |
+| `kafka_consumergroup_lag_seconds_unknown` = 1 | The partition is behind but its oldest record couldn't be read within 6 s, or it was deleted by retention (M8 exp. 5). `ConsumerLagUnknown` fires after 1 min. |
 | `curl .../query?query=...{...}` returns nothing | Use `curl -sG ... --data-urlencode 'query=...'` (curl globbing). |
 | Prometheus and the exporter keep running after `docker compose down` | Profile services need the profile: `docker compose --profile monitoring down` (`make down` does this). |

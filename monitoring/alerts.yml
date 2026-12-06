@@ -30,3 +30,12 @@ groups:
           severity: warning
         annotations:
           summary: "The lag exporter is down or failing: lag alerts are blind"
+
+      - alert: ConsumerLagUnknown
+        # A partition is behind but its lag in seconds can't be measured: ConsumerLagHigh is blind for it.
+        expr: max by (group) (kafka_consumergroup_lag_seconds_unknown) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Lag age of {{ $labels.group }} is unknown (behind, oldest record unreadable): check the exporter and retention"

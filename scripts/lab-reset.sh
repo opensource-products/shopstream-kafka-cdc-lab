@@ -12,7 +12,9 @@ cd "$(dirname "$0")/.." || exit 1
 
 echo "== stopping app containers"
 # (xargs instead of mapfile: macOS ships bash 3.2, which has no mapfile)
-docker ps -q --filter ancestor="${MAVEN_IMAGE:-maven:3.9.16-eclipse-temurin-21}" | xargs -r docker stop -t 10 >/dev/null
+# ...but not the M15 lag exporter (same image): stopping it would make LagExporterDown fire.
+docker ps --filter ancestor="${MAVEN_IMAGE:-maven:3.9.16-eclipse-temurin-21}" --format '{{.ID}} {{.Names}}' \
+  | awk '$2 != "shop-lag-exporter" {print $1}' | xargs -r docker stop -t 10 >/dev/null
 
 echo "== connectors + CDC topics"
 scripts/connector.sh reset

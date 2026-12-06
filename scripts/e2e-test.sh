@@ -197,7 +197,7 @@ prom() { curl -sG localhost:9090/api/v1/query --data-urlencode "query=$1" | jq -
 for _ in $(seq 1 20); do [ "$(prom 'sum(kafka_consumergroup_lag_messages{group="e2e-lag"})')" = 10 ] && break; sleep 2; done
 expect "Prometheus sees 10 messages of lag" "$(prom 'sum(kafka_consumergroup_lag_messages{group="e2e-lag"})')" 10
 expect "lag in seconds is measured (> 0)" "$(prom 'max(kafka_consumergroup_lag_seconds{group="e2e-lag"}) > 0' | grep -qv none && echo yes)" yes
-expect "alert rules loaded" "$(curl -s localhost:9090/api/v1/rules | jq '[.data.groups[].rules[]] | length')" 3
+expect "alert rules loaded" "$(curl -s localhost:9090/api/v1/rules | jq '[.data.groups[].rules[]] | length')" 4
 app consume-clicks --topic e2e.lag --group e2e-lag --idle-exit-ms 3000 >/dev/null
 for _ in $(seq 1 20); do [ "$(prom 'sum(kafka_consumergroup_lag_messages{group="e2e-lag"})')" = 0 ] && break; sleep 2; done
 expect "lag back to 0 after the consumer catches up" "$(prom 'sum(kafka_consumergroup_lag_messages{group="e2e-lag"})')" 0

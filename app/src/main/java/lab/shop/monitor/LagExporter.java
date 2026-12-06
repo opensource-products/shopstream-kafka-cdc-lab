@@ -35,6 +35,7 @@ import org.slf4j.LoggerFactory;
  *
  *   kafka_consumergroup_lag_messages{group,topic,partition}
  *   kafka_consumergroup_lag_seconds{group,topic,partition}     age of the oldest unprocessed record
+ *   kafka_consumergroup_lag_seconds_unknown{...} = 1           behind, but that age couldn't be read (no fake 0)
  *   lag_exporter_scrape_duration_seconds, lag_exporter_last_scrape_success
  *
  * It only READS: no group id of its own, nothing committed.
@@ -103,6 +104,7 @@ public final class LagExporter implements Command {
     private String scrape(Admin admin, KafkaConsumer<byte[], byte[]> peek) throws Exception {
         List<LagMath.Sample> messages = new ArrayList<>();
         List<LagMath.Sample> seconds = new ArrayList<>();
+        List<LagMath.Sample> unknown = new ArrayList<>();
         long now = System.currentTimeMillis();
         for (ConsumerGroupListing g : admin.listConsumerGroups().all().get()) {
             if (!groups.matcher(g.groupId()).matches()) {
@@ -121,14 +123,23 @@ public final class LagExporter implements Command {
                 long c = e.getValue().offset();
                 long endOffset = end.getOrDefault(tp, c);
                 List<String> labels = List.of(g.groupId(), tp.topic(), String.valueOf(tp.partition()));
-                messages.add(new LagMath.Sample(labels, LagMath.lagMessages(c, endOffset)));
+                long lag = LagMath.lagMessages(c, endOffset);
+                messages.add(new LagMath.Sample(labels, lag));
+                if (lag > 0 && !oldest.containsKey(tp)) {
+                    // Behind, but the oldest record's timestamp couldn't be read (slow fetch, or retention deleted
+                    // it). "Unknown" must not look like "caught up", so no seconds sample: count it instead.
+                    unknown.add(new LagMath.Sample(labels, 1));
+                    continue;
+                }
                 seconds.add(new LagMath.Sample(labels, LagMath.lagSeconds(c, endOffset, oldest.getOrDefault(tp, -1L), now)));
             }
         }
         return LagMath.gauge("kafka_consumergroup_lag_messages", "Records between the committed offset and the end.",
                 LABELS, messages)
                 + LagMath.gauge("kafka_consumergroup_lag_seconds", "Age of the oldest record the group has not processed.",
-                LABELS, seconds);
+                LABELS, seconds)
+                + LagMath.gauge("kafka_consumergroup_lag_seconds_unknown",
+                "1 = this partition is behind but the age of its oldest record could not be read.", LABELS, unknown);
     }
 
     /** For each lagging partition: the timestamp of the record at the committed offset (the oldest unread). */
@@ -142,9 +153,13 @@ public final class LagExporter implements Command {
             }
             peek.assign(List.of(tp));
             peek.seek(tp, e.getValue().offset());
-            for (ConsumerRecord<byte[], byte[]> r : peek.poll(Duration.ofSeconds(2))) {
-                out.put(tp, r.timestamp());   // the first record at/after the committed offset
-                break;
+            // poll() may legally return nothing if the fetch doesn't finish in time: retry until a deadline.
+            long deadline = System.currentTimeMillis() + 6_000;
+            while (!out.containsKey(tp) && System.currentTimeMillis() < deadline) {
+                for (ConsumerRecord<byte[], byte[]> r : peek.poll(Duration.ofSeconds(1))) {
+                    out.put(tp, r.timestamp());   // the first record at/after the committed offset
+                    break;
+                }
             }
         }
         peek.assign(List.of());
