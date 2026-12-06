@@ -20,6 +20,7 @@ Only Docker is needed on the host. Java 21 and Maven run inside a pinned Docker 
 | 9 | Failures, retry, DLQ | [M09](docs/milestones/M09-failures-retry-dlq.md) |
 | 10 | Capstone + production topics | [M10](docs/milestones/M10-capstone.md) |
 | 11 | Security: SASL/SCRAM + ACLs | [M11](docs/milestones/M11-security-sasl-acls.md) |
+| 12 | Schema registry + Avro | [M12](docs/milestones/M12-schema-registry.md) |
 
 ## Quick start
 ```bash
@@ -47,7 +48,7 @@ Every pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml). 
 | Lint | `make lint` | Checkstyle on Java ([rules](app/config/checkstyle.xml)), ShellCheck on scripts, compose and connector JSON validation |
 | Unit tests | `make test` | JUnit: CDC parsing, typed column access, CDC to business-event rules, CLI parsing |
 | Mutation tests | `make mutation` | PIT mutates the tested logic and re-runs the tests. The build fails below **95%** killed (`pitest.threshold` in `app/pom.xml`). Report: `app/target/pit-reports/index.html` |
-| Integration test | `make up && make app-build && make e2e` | [`scripts/e2e-test.sh`](scripts/e2e-test.sh) runs 45 assertions against the real stack: snapshot, insert/update/delete through CDC, read model, notifications on two consumer groups, idempotent replay, batch completion handoff, producer/consumer with manual commits, poison record to DLQ and replay, SASL authentication and least-privilege ACLs |
+| Integration test | `make up && make app-build && make e2e` | [`scripts/e2e-test.sh`](scripts/e2e-test.sh) runs 50 assertions against the real stack: snapshot, insert/update/delete through CDC, read model, notifications on two consumer groups, idempotent replay, batch completion handoff, producer/consumer with manual commits, poison record to DLQ and replay, SASL authentication and least-privilege ACLs, Avro CDC with schema-registry compatibility |
 
 `make e2e` and `make lab-reset` return the lab to seed state (connector, topics, groups, sink, shop rows) without wiping volumes.
 

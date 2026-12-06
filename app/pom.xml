@@ -23,6 +23,9 @@
     <logback.version>1.6.7</logback.version>
     <junit.version>6.1.2</junit.version>
     <mysql.jdbc.version>26.7.0</mysql.jdbc.version>
+    <!-- M12: same Apicurio serde version as the converter bundled in the Debezium 3.6.4 Connect image,
+         so producer and consumer agree on the wire format (magic byte + schema id). -->
+    <apicurio.version>3.2.5</apicurio.version>
     <!-- Quality tooling (CI): lint, mutation testing. -->
     <checkstyle.plugin.version>3.5.0</checkstyle.plugin.version>
     <checkstyle.version>14.4.0</checkstyle.version>
@@ -52,6 +55,12 @@
       <groupId>ch.qos.logback</groupId>
       <artifactId>logback-classic</artifactId>
       <version>${logback.version}</version>
+    </dependency>
+    <!-- M12: Avro deserializer backed by the Apicurio schema registry. -->
+    <dependency>
+      <groupId>io.apicurio</groupId>
+      <artifactId>apicurio-registry-avro-serde-kafka</artifactId>
+      <version>${apicurio.version}</version>
     </dependency>
     <!-- MySQL JDBC driver for the sink database (M6+). -->
     <dependency>
@@ -128,6 +137,7 @@
             <param>lab.shop.config.Args</param>
             <param>lab.shop.kafka.Failures</param>
             <param>lab.shop.config.AppConfig</param>
+            <param>lab.shop.avro.AvroPrinter</param>
           </targetClasses>
           <targetTests>
             <param>lab.shop.*Test</param>
@@ -139,6 +149,9 @@
             <param>stats</param>
             <param>lambda$handle$*</param>
             <param>failOnUnused</param>
+            <param>fetchRowSchema</param>
+            <param>boundedRead</param>
+            <param>lambda$boundedRead$*</param>
           </excludedMethods>
           <outputFormats>
             <param>HTML</param>
