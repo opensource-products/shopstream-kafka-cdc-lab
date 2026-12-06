@@ -18,10 +18,12 @@ import java.util.Properties;
  * @param sinkPassword     SINK_PASSWORD (demo-only; passed by name from .env, never on a command line)
  * @param saslUsername     KAFKA_SASL_USERNAME (M11): if set, every Kafka client authenticates with SCRAM
  * @param saslPassword     KAFKA_SASL_PASSWORD (M11)
+ * @param shopJdbcUrl      SHOP_JDBC_URL (M14): the SOURCE database, for the order service that writes orders
+ *                         and their outbox events. Same app user as the sink (it has DML rights on shop.*).
  */
 public record AppConfig(String bootstrapServers, Path outDir,
                         String sinkJdbcUrl, String sinkUser, String sinkPassword,
-                        String saslUsername, String saslPassword) {
+                        String saslUsername, String saslPassword, String shopJdbcUrl) {
 
     public static AppConfig fromEnv(Map<String, String> env) {
         List<String> problems = new ArrayList<>();
@@ -40,6 +42,10 @@ public record AppConfig(String bootstrapServers, Path outDir,
         if (url != null && !url.startsWith("jdbc:mysql://")) {
             problems.add("SINK_JDBC_URL must start with jdbc:mysql://, got '" + url + "'");
         }
+        String shopUrl = env.get("SHOP_JDBC_URL");
+        if (shopUrl != null && !shopUrl.startsWith("jdbc:mysql://")) {
+            problems.add("SHOP_JDBC_URL must start with jdbc:mysql://, got '" + shopUrl + "'");
+        }
 
         String saslUser = blankToNull(env.get("KAFKA_SASL_USERNAME"));
         String saslPassword = blankToNull(env.get("KAFKA_SASL_PASSWORD"));
@@ -48,7 +54,8 @@ public record AppConfig(String bootstrapServers, Path outDir,
         if (!problems.isEmpty()) {
             throw new IllegalArgumentException(String.join("; ", problems));
         }
-        return new AppConfig(bootstrap, out, url, env.get("SINK_USER"), env.get("SINK_PASSWORD"), saslUser, saslPassword);
+        return new AppConfig(bootstrap, out, url, env.get("SINK_USER"), env.get("SINK_PASSWORD"),
+                saslUser, saslPassword, shopUrl);
     }
 
     /** The values go into a JAAS line in double quotes, so quotes/backslashes would break (or inject) it. */
@@ -101,6 +108,15 @@ public record AppConfig(String bootstrapServers, Path outDir,
         return this;
     }
 
+    /** The order service (M14) writes to the shop database: fail fast if it isn't configured. */
+    public AppConfig requireShop() {
+        if (shopJdbcUrl == null || sinkUser == null || sinkPassword == null) {
+            throw new IllegalArgumentException("SHOP_JDBC_URL, SINK_USER and SINK_PASSWORD must be set "
+                    + "(scripts/app.sh sets them from .env)");
+        }
+        return this;
+    }
+
     /**
      * A record's generated toString() prints EVERY component, passwords included, so a stray
      * log.info("{}", config) would leak them. Mask secrets explicitly.
@@ -109,7 +125,8 @@ public record AppConfig(String bootstrapServers, Path outDir,
     public String toString() {
         return "AppConfig[bootstrapServers=" + bootstrapServers + ", outDir=" + outDir + ", sinkJdbcUrl=" + sinkJdbcUrl
                 + ", sinkUser=" + sinkUser + ", sinkPassword=" + mask(sinkPassword)
-                + ", saslUsername=" + saslUsername + ", saslPassword=" + mask(saslPassword) + "]";
+                + ", saslUsername=" + saslUsername + ", saslPassword=" + mask(saslPassword)
+                + ", shopJdbcUrl=" + shopJdbcUrl + "]";
     }
 
     private static String mask(String secret) {

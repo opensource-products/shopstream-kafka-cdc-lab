@@ -17,6 +17,7 @@ docker ps -q --filter ancestor="${MAVEN_IMAGE:-maven:3.9.16-eclipse-temurin-21}"
 echo "== connectors + CDC topics"
 scripts/connector.sh reset
 CONNECTOR=avro scripts/connector.sh reset
+CONNECTOR=outbox scripts/connector.sh reset
 
 echo "== schema registry (M12): shop.avro.* schemas and compatibility rules"
 if curl -fs http://localhost:8081/apis/registry/v3/system/info >/dev/null 2>&1; then
@@ -38,6 +39,7 @@ make -s sink-reset
 
 echo "== shop seed data"
 scripts/db.sh -e "
+DELETE FROM outbox_events;
 DELETE FROM invoices    WHERE batch_id IS NOT NULL OR order_id >= 1005;
 DELETE FROM batch_runs;
 DELETE FROM order_items WHERE order_id >= 1005;

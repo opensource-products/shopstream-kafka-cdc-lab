@@ -12,6 +12,8 @@ import lab.shop.config.Args;
 import lab.shop.kafka.DlqList;
 import lab.shop.notify.NotificationSender;
 import lab.shop.notify.NotificationService;
+import lab.shop.outbox.OrderService;
+import lab.shop.outbox.OutboxCheck;
 import lab.shop.projector.OrderProjector;
 
 /**
@@ -58,6 +60,10 @@ public final class Main {
             case "report" -> new SalesReport(config, args);
             case "dlq-list" -> new DlqList(config, args);
             case "avro-print" -> new AvroPrinter(config, args);
+            case "place-order" -> new OrderService(config, args, "place");
+            case "ship-order" -> new OrderService(config, args, "ship");
+            case "events-print" -> new OutboxCheck(config, args, true);
+            case "outbox-check" -> new OutboxCheck(config, args, false);
             default -> null;
         };
         if (cmd == null) {
@@ -90,6 +96,10 @@ public final class Main {
               report          --batch-id X                       one-shot report; refuses without the handoff
 
               avro-print      [--topic shop.avro.shop.orders] [--compare shop.cdc.shop.orders] [--reader-version N]
+              place-order     [--customer 3] [--amount 42.00] [--mode outbox|dual-write] [--crash before-commit|after-db-commit]
+              ship-order      --order N [--crash before-commit]       M14: state change + outbox event, one transaction
+              events-print                                            every event on shop.events.order with headers
+              outbox-check                                            do MySQL orders and Kafka events agree?
               dlq-list        [--group g]                        dead letters in shop.dlq: source and reason
               project/notify/send ... --replay-dlq [--skip-poison]  re-run this group's dead letters through the handler
               project ... [--retry-budget-sec 60] [--reject-status S]   (S simulates a bug, for M9)

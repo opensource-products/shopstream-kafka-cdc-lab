@@ -138,6 +138,7 @@
             <param>lab.shop.kafka.Failures</param>
             <param>lab.shop.config.AppConfig</param>
             <param>lab.shop.avro.AvroPrinter</param>
+            <param>lab.shop.outbox.OrderEvents</param>
           </targetClasses>
           <targetTests>
             <param>lab.shop.*Test</param>
