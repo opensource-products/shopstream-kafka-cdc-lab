@@ -6,12 +6,17 @@
 #   scripts/connector.sh offsets    the source offset: binlog file/pos + GTID set Debezium has reached
 #   scripts/connector.sh restart    restart connector and tasks
 #   scripts/connector.sh delete     remove the connector (its offsets stay in _connect_offsets)
-#   scripts/connector.sh reset      stop, wipe offsets, delete connector AND shop.cdc.* topics (next register = fresh snapshot)
+#   scripts/connector.sh reset      stop, wipe offsets, delete connector AND its topics (next register = fresh snapshot)
+#   CONNECTOR=avro scripts/connector.sh ...   the same for the Avro/schema-registry connector (M12)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-NAME=shop-mysql
 URL=http://localhost:8083
-CONFIG=connect/shop-mysql-connector.json
+# Which connector: default = the JSON one (M5). CONNECTOR=avro selects the Avro + schema-registry one (M12).
+case "${CONNECTOR:-json}" in
+  json) NAME=shop-mysql;      CONFIG=connect/shop-mysql-connector.json;      PREFIX='^shop\.cdc\.' ;;
+  avro) NAME=shop-mysql-avro; CONFIG=connect/shop-mysql-avro-connector.json; PREFIX='^shop\.avro\.' ;;
+  *) echo "CONNECTOR must be json or avro" >&2; exit 2 ;;
+esac
 
 need() { command -v "$1" >/dev/null || { echo "need '$1' on PATH" >&2; exit 1; }; }
 need curl; need jq
@@ -64,9 +69,9 @@ case "${1:-}" in
     else
       echo "connector $NAME not registered (nothing to stop)"
     fi
-    for t in $(scripts/kafka.sh topics --list 2>/dev/null | tr -d '\r' | grep '^shop\.cdc\.'); do
+    for t in $(scripts/kafka.sh topics --list 2>/dev/null | tr -d '\r' | grep -E "$PREFIX"); do
       scripts/kafka.sh topics --delete --topic "$t" && echo "deleted topic $t"
     done ;;
   *)
-    sed -n '2,10p' "$0"; exit 1 ;;
+    sed -n '2,11p' "$0"; exit 1 ;;
 esac

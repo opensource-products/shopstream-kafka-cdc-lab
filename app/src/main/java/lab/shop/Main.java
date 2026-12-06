@@ -1,5 +1,6 @@
 package lab.shop;
 
+import lab.shop.avro.AvroPrinter;
 import lab.shop.batch.BatchWaiter;
 import lab.shop.batch.SalesReport;
 import lab.shop.cdc.CdcPrinter;
@@ -56,6 +57,7 @@ public final class Main {
             case "wait-batch" -> new BatchWaiter(config, args);
             case "report" -> new SalesReport(config, args);
             case "dlq-list" -> new DlqList(config, args);
+            case "avro-print" -> new AvroPrinter(config, args);
             default -> null;
         };
         if (cmd == null) {
@@ -87,6 +89,7 @@ public final class Main {
               wait-batch      --batch-id X [--timeout-sec 120]   source COMPLETED + all invoices processed -> handoff
               report          --batch-id X                       one-shot report; refuses without the handoff
 
+              avro-print      [--topic shop.avro.shop.orders] [--compare shop.cdc.shop.orders] [--reader-version N]
               dlq-list        [--group g]                        dead letters in shop.dlq: source and reason
               project/notify/send ... --replay-dlq [--skip-poison]  re-run this group's dead letters through the handler
               project ... [--retry-budget-sec 60] [--reject-status S]   (S simulates a bug, for M9)
