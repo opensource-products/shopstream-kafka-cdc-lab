@@ -26,6 +26,7 @@ So **alert on seconds**, and use messages to see throughput and backlog.
 | Prometheus `v3.15.1` | Scrapes every 5 s, evaluates `monitoring/alerts.yml`. UI at http://localhost:9090 |
 | Alert `ConsumerLagHigh` | `max by (group) (kafka_consumergroup_lag_seconds) > 60` **for 30s** (lab values) |
 | Alert `ConsumerLagNearRetention` | Lag above **half of retention** (3.5 days for the 7-day topics) means data loss is coming (M8 exp. 5) |
+| Exact meaning of `lag_seconds` | The age of the first **surviving** unread record: the record the group will actually read next. On compacted topics (the CDC topics) or after retention, the committed offset's own record may be gone; `kafka_consumergroup_lag_offset_gap` shows how many offsets were skipped to reach the survivor. (CodeRabbit, PR #10.) |
 | Metric + alert `ConsumerLagUnknown` | A partition that is behind but whose oldest record couldn't be read (slow fetch, or deleted by retention) gets `kafka_consumergroup_lag_seconds_unknown=1` and **no** seconds sample. Reporting `0` would look like "caught up" and silence `ConsumerLagHigh`. (Found by CodeRabbit on PR #10.) |
 | Alert `LagExporterDown` | **Monitor the monitor**: a dead exporter shows no lag, which looks exactly like "all good" |
 | Compose profile `monitoring` | Opt-in: `make up` and CI's main stack are unchanged. `make monitoring-up` / `make monitoring-down`. `make down` and `make clean` include the profile. |

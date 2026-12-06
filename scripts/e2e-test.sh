@@ -188,6 +188,8 @@ expect "dual write crash after DB commit: inconsistent (exit)" "$rc" 1
 contains "dual write left an order nobody heard about" "$out" "RESULT: INCONSISTENT"
 
 step "14. lag monitoring: exporter + Prometheus + alert rules (M15)"
+# Remember whether monitoring was already running, so cleanup only stops what THIS test started.
+monitoring_was_up=$(docker ps -q --filter name=shop-prometheus | grep -c . || true)
 docker compose --profile monitoring up -d --wait lag-exporter prometheus >/dev/null 2>&1
 scripts/kafka.sh topics --create --if-not-exists --topic e2e.lag --partitions 1 --replication-factor 1 >/dev/null 2>&1
 app produce-clicks --topic e2e.lag --count 5 >/dev/null
@@ -202,6 +204,9 @@ app consume-clicks --topic e2e.lag --group e2e-lag --idle-exit-ms 3000 >/dev/nul
 for _ in $(seq 1 20); do [ "$(prom 'sum(kafka_consumergroup_lag_messages{group="e2e-lag"})')" = 0 ] && break; sleep 2; done
 expect "lag back to 0 after the consumer catches up" "$(prom 'sum(kafka_consumergroup_lag_messages{group="e2e-lag"})')" 0
 scripts/kafka.sh topics --delete --topic e2e.lag >/dev/null 2>&1
+if [ "$monitoring_was_up" = 0 ] && [ "${E2E_KEEP:-}" != 1 ]; then
+  docker compose --profile monitoring stop lag-exporter prometheus >/dev/null 2>&1
+fi
 
 step "cleanup"
 if [ "${E2E_KEEP:-}" = 1 ]; then

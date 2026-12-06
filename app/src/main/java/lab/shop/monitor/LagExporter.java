@@ -34,7 +34,8 @@ import org.slf4j.LoggerFactory;
  * consumer seeks to the committed offset and reads one record). It serves the result at /metrics:
  *
  *   kafka_consumergroup_lag_messages{group,topic,partition}
- *   kafka_consumergroup_lag_seconds{group,topic,partition}     age of the oldest unprocessed record
+ *   kafka_consumergroup_lag_seconds{group,topic,partition}     age of the first SURVIVING unprocessed record
+ *   kafka_consumergroup_lag_offset_gap{...}                    offsets skipped to reach it (compaction/retention)
  *   kafka_consumergroup_lag_seconds_unknown{...} = 1           behind, but that age couldn't be read (no fake 0)
  *   lag_exporter_scrape_duration_seconds, lag_exporter_last_scrape_success
  *
@@ -105,6 +106,7 @@ public final class LagExporter implements Command {
         List<LagMath.Sample> messages = new ArrayList<>();
         List<LagMath.Sample> seconds = new ArrayList<>();
         List<LagMath.Sample> unknown = new ArrayList<>();
+        List<LagMath.Sample> gaps = new ArrayList<>();
         long now = System.currentTimeMillis();
         for (ConsumerGroupListing g : admin.listConsumerGroups().all().get()) {
             if (!groups.matcher(g.groupId()).matches()) {
@@ -117,7 +119,8 @@ public final class LagExporter implements Command {
                 continue;
             }
             Map<TopicPartition, Long> end = peek.endOffsets(committed.keySet());
-            Map<TopicPartition, Long> oldest = oldestUnreadTimestamps(peek, committed, end);
+            Map<TopicPartition, Long> gap = new HashMap<>();
+            Map<TopicPartition, Long> oldest = oldestUnreadTimestamps(peek, committed, end, gap);
             for (Map.Entry<TopicPartition, OffsetAndMetadata> e : committed.entrySet()) {
                 TopicPartition tp = e.getKey();
                 long c = e.getValue().offset();
@@ -132,6 +135,9 @@ public final class LagExporter implements Command {
                     continue;
                 }
                 seconds.add(new LagMath.Sample(labels, LagMath.lagSeconds(c, endOffset, oldest.getOrDefault(tp, -1L), now)));
+                if (lag > 0) {
+                    gaps.add(new LagMath.Sample(labels, gap.getOrDefault(tp, 0L)));
+                }
             }
         }
         return LagMath.gauge("kafka_consumergroup_lag_messages", "Records between the committed offset and the end.",
@@ -139,12 +145,15 @@ public final class LagExporter implements Command {
                 + LagMath.gauge("kafka_consumergroup_lag_seconds", "Age of the oldest record the group has not processed.",
                 LABELS, seconds)
                 + LagMath.gauge("kafka_consumergroup_lag_seconds_unknown",
-                "1 = this partition is behind but the age of its oldest record could not be read.", LABELS, unknown);
+                "1 = this partition is behind but the age of its oldest record could not be read.", LABELS, unknown)
+                + LagMath.gauge("kafka_consumergroup_lag_offset_gap",
+                "Offsets between the committed offset and the first SURVIVING record (compaction or retention removed them).",
+                LABELS, gaps);
     }
 
     /** For each lagging partition: the timestamp of the record at the committed offset (the oldest unread). */
     private static Map<TopicPartition, Long> oldestUnreadTimestamps(KafkaConsumer<byte[], byte[]> peek,
-            Map<TopicPartition, OffsetAndMetadata> committed, Map<TopicPartition, Long> end) {
+            Map<TopicPartition, OffsetAndMetadata> committed, Map<TopicPartition, Long> end, Map<TopicPartition, Long> gap) {
         Map<TopicPartition, Long> out = new HashMap<>();
         for (Map.Entry<TopicPartition, OffsetAndMetadata> e : committed.entrySet()) {
             TopicPartition tp = e.getKey();
@@ -157,7 +166,11 @@ public final class LagExporter implements Command {
             long deadline = System.currentTimeMillis() + 6_000;
             while (!out.containsKey(tp) && System.currentTimeMillis() < deadline) {
                 for (ConsumerRecord<byte[], byte[]> r : peek.poll(Duration.ofSeconds(1))) {
-                    out.put(tp, r.timestamp());   // the first record at/after the committed offset
+                    // The first SURVIVING record at/after the committed offset. On compacted topics (our CDC
+                    // topics) or after retention, the committed offset's own record may be gone: the age is then
+                    // that of the next record the group will actually read, and the gap is exported separately.
+                    out.put(tp, r.timestamp());
+                    gap.put(tp, LagMath.lagMessages(e.getValue().offset(), r.offset()));
                     break;
                 }
             }
