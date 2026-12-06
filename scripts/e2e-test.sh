@@ -187,6 +187,22 @@ out=$(app outbox-check); rc=$?
 expect "dual write crash after DB commit: inconsistent (exit)" "$rc" 1
 contains "dual write left an order nobody heard about" "$out" "RESULT: INCONSISTENT"
 
+step "14. lag monitoring: exporter + Prometheus + alert rules (M15)"
+docker compose --profile monitoring up -d --wait lag-exporter prometheus >/dev/null 2>&1
+scripts/kafka.sh topics --create --if-not-exists --topic e2e.lag --partitions 1 --replication-factor 1 >/dev/null 2>&1
+app produce-clicks --topic e2e.lag --count 5 >/dev/null
+app consume-clicks --topic e2e.lag --group e2e-lag --idle-exit-ms 3000 >/dev/null
+app produce-clicks --topic e2e.lag --count 10 >/dev/null
+prom() { curl -sG localhost:9090/api/v1/query --data-urlencode "query=$1" | jq -r '.data.result[0].value[1] // "none"'; }
+for _ in $(seq 1 20); do [ "$(prom 'sum(kafka_consumergroup_lag_messages{group="e2e-lag"})')" = 10 ] && break; sleep 2; done
+expect "Prometheus sees 10 messages of lag" "$(prom 'sum(kafka_consumergroup_lag_messages{group="e2e-lag"})')" 10
+expect "lag in seconds is measured (> 0)" "$(prom 'max(kafka_consumergroup_lag_seconds{group="e2e-lag"}) > 0' | grep -qv none && echo yes)" yes
+expect "alert rules loaded" "$(curl -s localhost:9090/api/v1/rules | jq '[.data.groups[].rules[]] | length')" 3
+app consume-clicks --topic e2e.lag --group e2e-lag --idle-exit-ms 3000 >/dev/null
+for _ in $(seq 1 20); do [ "$(prom 'sum(kafka_consumergroup_lag_messages{group="e2e-lag"})')" = 0 ] && break; sleep 2; done
+expect "lag back to 0 after the consumer catches up" "$(prom 'sum(kafka_consumergroup_lag_messages{group="e2e-lag"})')" 0
+scripts/kafka.sh topics --delete --topic e2e.lag >/dev/null 2>&1
+
 step "cleanup"
 if [ "${E2E_KEEP:-}" = 1 ]; then
   echo "E2E_KEEP=1: leaving state for inspection"

@@ -10,6 +10,7 @@ import lab.shop.clickstream.ProcessedLogCheck;
 import lab.shop.config.AppConfig;
 import lab.shop.config.Args;
 import lab.shop.kafka.DlqList;
+import lab.shop.monitor.LagExporter;
 import lab.shop.notify.NotificationSender;
 import lab.shop.notify.NotificationService;
 import lab.shop.outbox.OrderService;
@@ -64,6 +65,7 @@ public final class Main {
             case "ship-order" -> new OrderService(config, args, "ship");
             case "events-print" -> new OutboxCheck(config, args, true);
             case "outbox-check" -> new OutboxCheck(config, args, false);
+            case "lag-exporter" -> new LagExporter(config, args);
             default -> null;
         };
         if (cmd == null) {
@@ -100,6 +102,7 @@ public final class Main {
               ship-order      --order N [--crash before-commit]       M14: state change + outbox event, one transaction
               events-print                                            every event on shop.events.order with headers
               outbox-check                                            do MySQL orders and Kafka events agree?
+              lag-exporter    [--port 9308] [--interval-sec 10] [--groups regex]   Prometheus metrics: lag in messages AND seconds
               dlq-list        [--group g]                        dead letters in shop.dlq: source and reason
               project/notify/send ... --replay-dlq [--skip-poison]  re-run this group's dead letters through the handler
               project ... [--retry-budget-sec 60] [--reject-status S]   (S simulates a bug, for M9)

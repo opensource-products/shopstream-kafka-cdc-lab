@@ -1,0 +1,32 @@
+# M15 alert rules. Thresholds are LAB values (seconds, not hours) so you can watch them fire.
+# Alert on lag in TIME, not messages: 1,000 messages is nothing on a busy topic and hours on a quiet one.
+groups:
+  - name: kafka-consumer-lag
+    rules:
+      - alert: ConsumerLagHigh
+        # The oldest record this group hasn't processed is older than 60 s, for at least 30 s.
+        expr: max by (group) (kafka_consumergroup_lag_seconds) > 60
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Consumer group {{ $labels.group }} is {{ $value | humanizeDuration }} behind"
+          description: "Is it running? Is it stuck on a record (M9) or rebalancing in a loop (M8 exp. 3)?"
+
+      - alert: ConsumerLagNearRetention
+        # Production rule of thumb: alert when lag reaches half of the topic's retention, long before
+        # retention deletes records the group never read (M8 exp. 5). Lab value: 7 days retention -> page at 3.5 days.
+        expr: max by (group, topic) (kafka_consumergroup_lag_seconds) > 302400
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.group }} on {{ $labels.topic }} is at half of retention: data loss is coming"
+
+      - alert: LagExporterDown
+        # Monitoring the monitor: no data looks exactly like "no lag" on a dashboard.
+        expr: up{job="kafka-lag"} == 0 or lag_exporter_last_scrape_success == 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "The lag exporter is down or failing: lag alerts are blind"
