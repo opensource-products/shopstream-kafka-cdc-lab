@@ -74,7 +74,7 @@ public final class Main {
         System.out.println("""
             usage: <command> [--option value ...]
 
-              produce-clicks  [--count 20] [--customers 5] [--no-key] [--delay-ms 0] [--topic shop.app.clickstream]
+              produce-clicks  [--count 20] [--customers 5] [--no-key] [--delay-ms 0] [--acks all|1|0] [--topic shop.app.clickstream]
               consume-clicks  [--group clickstream-reader] [--commit manual|auto] [--batch-size 10]
                               [--delay-ms 0] [--max-poll 50] [--auto-commit-ms 1000] [--from earliest|latest]
                               [--idle-exit-ms 0] [--crash-after-received N] [--crash-before-commit N]

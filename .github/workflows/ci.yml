@@ -4,8 +4,9 @@
 #   unit         JUnit tests
 #   mutation     PIT mutation testing; fails below the threshold set in app/pom.xml
 #   integration  the whole Docker stack (Kafka, MySQL, Debezium, Kafka UI) + scripts/e2e-test.sh
+#   cluster      3-node Kafka cluster: failover, min.insync.replicas, controller quorum (scripts/cluster-test.sh)
 #
-# The same checks run locally: make lint | make test | make mutation | make e2e
+# The same checks run locally: make lint | make test | make mutation | make e2e | make cluster-test
 #
 # Third-party actions are pinned to full commit SHAs (tags can be moved; SHAs can't).
 name: CI
@@ -126,3 +127,29 @@ jobs:
       - name: Tear down
         if: always()
         run: docker compose down -v --remove-orphans
+
+  cluster:
+    needs: [lint, unit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Build the app jar
+        run: mvn $MAVEN_ARGS -DskipTests package
+      - name: CI environment file
+        run: scripts/ci-env.sh
+      - name: 3-node cluster test (failover, min.insync.replicas, controller quorum)
+        run: scripts/cluster-test.sh
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          docker compose -p shopstream-cluster -f docker-compose.cluster.yml ps
+          docker compose -p shopstream-cluster -f docker-compose.cluster.yml logs --no-color --tail=100
+      - name: Tear down
+        if: always()
+        run: docker compose -p shopstream-cluster -f docker-compose.cluster.yml down -v --remove-orphans
